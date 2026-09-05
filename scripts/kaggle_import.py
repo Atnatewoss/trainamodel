@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Downloads a dataset from Kaggle by identifier (e.g. username/dataset-name).
+
+Picks up a JSON config from stdin:
+  { "identifier": "username/dataset-name" }
+
+Saves to ~/.tam/datasets/<name>/ and emits TAM_RESULT <json> on stdout.
+"""
+
+import json
+import os
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+TAM_DIR = Path.home() / ".tam" / "datasets"
+
+
+def main() -> int:
+    cfg = json.load(sys.stdin)
+    identifier = cfg.get("identifier", "").strip()
+
+    if "/" not in identifier:
+        print(json.dumps({"error": "Invalid identifier. Expected format: username/dataset-name"}))
+        return 1
+
+    owner, dataset_name = identifier.split("/", 1)
+    slug = f"{owner}/{dataset_name}"
+    download_dir = TAM_DIR / dataset_name
+
+    try:
+        from kaggle.api.kaggle_api_extended import KaggleApi
+    except ImportError:
+        print(json.dumps({"error": "kaggle package not installed. Run: pip install kaggle"}))
+        return 1
+
+    api = KaggleApi()
+    try:
+        api.authenticate()
+    except Exception as e:
+        print(json.dumps({"error": f"Kaggle authentication failed: {e}. Make sure ~/.kaggle/kaggle.json exists."}))
+        return 1
+
+    download_dir.mkdir(parents=True, exist_ok=True)
+
+    try:
+        api.dataset_download_files(
+            dataset=slug,
+            path=str(download_dir),
+            force=True,
+            quiet=True,
+        )
+    except Exception as e:
+        print(json.dumps({"error": f"Failed to download dataset: {e}"}))
+        return 1
+
+    # Extract any zip files
+    for zf in download_dir.glob("*.zip"):
+        with zipfile.ZipFile(zf, "r") as z:
+            z.extractall(download_dir)
+        zf.unlink()
+
+    # Find the main data file
+    data_files = list(download_dir.rglob("*.csv")) + \
+                 list(download_dir.rglob("*.json")) + \
+                 list(download_dir.rglob("*.jsonl")) + \
+                 list(download_dir.rglob("*.parquet"))
+
+    if not data_files:
+        print(json.dumps({"error": "No supported data files found in the downloaded dataset."}))
+        return 1
+
+    main_file = data_files[0]
+    file_size = main_file.stat().st_size
+
+    # Try to get column info
+    columns = []
+    num_rows = None
+    if main_file.suffix == ".csv":
+        try:
+            import pandas as pd
+            df = pd.read_csv(main_file, nrows=5)
+            columns = list(df.columns)
+            full_df = pd.read_csv(main_file)
+            num_rows = len(full_df)
+        except Exception:
+            pass
+    elif main_file.suffix == ".json":
+        try:
+            import pandas as pd
+            df = pd.read_json(main_file, nrows=5)
+            columns = list(df.columns)
+            full_df = pd.read_json(main_file)
+            num_rows = len(full_df)
+        except Exception:
+            pass
+
+    result = {
+        "name": dataset_name,
+        "identifier": slug,
+        "path": str(main_file),
+        "columns": columns,
+        "num_rows": num_rows,
+        "size_bytes": file_size,
+        "files": [str(f.relative_to(download_dir)) for f in data_files],
+    }
+
+    print("\nTAM_RESULT " + json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
