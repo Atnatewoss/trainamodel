@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Gear, Cloud, Key, Bell } from "@phosphor-icons/react";
+import { Cloud, Key, Bell } from "@phosphor-icons/react";
 
 export default function SettingsPage() {
   const [remoteUrl, setRemoteUrl] = useState("");
