@@ -8,15 +8,15 @@ export default function SettingsPage() {
   const [apiKey, setApiKey] = useState("");
 
   return (
-    <div className="p-6 lg:p-8 max-w-6xl space-y-8">
+    <div className="p-4 lg:p-5 max-w-6xl space-y-5">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+        <h1 className="text-lg font-semibold tracking-tight">Settings</h1>
         <p className="text-muted text-sm mt-1">
           Configure your TAM environment.
         </p>
       </header>
 
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-5">
+      <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
         <div className="flex items-center gap-2">
           <Cloud className="w-4 h-4 text-accent" />
           <h2 className="text-sm font-medium">Remote GPU</h2>
@@ -40,7 +40,7 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-5">
+      <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
         <div className="flex items-center gap-2">
           <Key className="w-4 h-4 text-success" />
           <h2 className="text-sm font-medium">API Keys</h2>
@@ -61,7 +61,7 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      <section className="rounded-xl border border-border bg-surface p-5 space-y-5">
+      <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
         <div className="flex items-center gap-2">
           <Bell className="w-4 h-4 text-warning" />
           <h2 className="text-sm font-medium">Notifications</h2>

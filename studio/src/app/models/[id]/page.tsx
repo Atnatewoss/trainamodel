@@ -93,7 +93,7 @@ function InfoTab({ model }: { model: ModelDetail }) {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {model.has_plot && (
         <Image
           src={`/api/models/${model.id}/plot`}
@@ -121,7 +121,7 @@ function InfoTab({ model }: { model: ModelDetail }) {
       </div>
 
       {model.split && (
-        <section className="rounded-xl border border-border bg-surface p-4">
+        <section className="rounded-lg border border-border bg-surface p-4">
           <p className="text-sm font-medium mb-3">Train / Val / Test split</p>
           <div className="grid grid-cols-4 gap-2 text-center">
             {["total", "train", "val", "test"].map((k) => (
@@ -137,7 +137,7 @@ function InfoTab({ model }: { model: ModelDetail }) {
       )}
 
       {model.label_map && (
-        <section className="rounded-xl border border-border bg-surface p-4">
+        <section className="rounded-lg border border-border bg-surface p-4">
           <p className="text-sm font-medium mb-3">Label map</p>
           <div className="flex flex-wrap gap-1.5">
             {Object.entries(model.label_map).map(([label, idx]) => (
@@ -213,7 +213,7 @@ console.log(result); // predicted "${target}"`,
         return (
           <div
             key={s.lang}
-            className="rounded-xl border border-border bg-surface overflow-hidden"
+            className="rounded-lg border border-border bg-surface overflow-hidden"
           >
             <div className="flex items-center justify-between px-4 py-2.5 border-b border-border">
               <div className="flex items-center gap-2">
@@ -231,7 +231,7 @@ console.log(result); // predicted "${target}"`,
           </div>
         );
       })}
-      <div className="rounded-xl border border-border bg-surface p-4 space-y-2">
+      <div className="rounded-lg border border-border bg-surface p-4 space-y-2">
         <p className="text-sm font-medium">Model artifacts</p>
         <div className="space-y-1 font-mono text-xs text-muted">
           <p>{modelPath}/model.pt</p>
@@ -294,7 +294,7 @@ export default function ModelDetailPage() {
   }, [id]);
 
   return (
-    <div className="p-6 lg:p-8 max-w-5xl space-y-6">
+    <div className="p-4 lg:p-5 max-w-5xl space-y-5">
       <Link
         href="/models"
         className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-foreground transition-colors"
@@ -314,9 +314,9 @@ export default function ModelDetailPage() {
         </div>
       ) : (
         <>
-          <header className="flex items-start justify-between gap-4">
+          <header className="flex items-start justify-between gap-3">
             <div>
-              <h1 className="text-2xl font-semibold tracking-tight capitalize">
+              <h1 className="text-lg font-semibold tracking-tight capitalize">
                 {model.dataset_name}
               </h1>
               <p className="text-sm text-muted font-mono mt-0.5">{model.id}</p>

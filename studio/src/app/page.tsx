@@ -44,21 +44,21 @@ const recentActivity: { status: "idle" | "running" | "done"; text: string }[] = 
 
 export default function OverviewPage() {
   return (
-    <div className="p-6 lg:p-8 max-w-6xl space-y-8">
+    <div className="p-4 lg:p-5 max-w-6xl space-y-5">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
+        <h1 className="text-lg font-semibold tracking-tight">Overview</h1>
         <p className="text-muted text-sm mt-1">
           Your ML training dashboard.
         </p>
       </header>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {stats.map((stat) => {
           const Icon = stat.icon;
           return (
             <div
               key={stat.label}
-              className="rounded-xl border border-border bg-surface p-5"
+              className="rounded-lg border border-border bg-surface p-5"
             >
               <div className="flex items-center justify-between">
                 <span className="text-sm text-muted">{stat.label}</span>
@@ -76,8 +76,8 @@ export default function OverviewPage() {
         })}
       </div>
 
-      <section className="rounded-xl border border-border bg-surface">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+      <section className="rounded-lg border border-border bg-surface">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border">
           <h2 className="text-sm font-medium">Recent Activity</h2>
         </div>
         <div className="divide-y divide-border">
@@ -101,7 +101,7 @@ export default function OverviewPage() {
         </div>
       </section>
 
-      <section className="rounded-xl border border-border bg-surface p-5">
+      <section className="rounded-lg border border-border bg-surface p-5">
         <h2 className="text-sm font-medium mb-4">Quick Start</h2>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Link
@@ -131,7 +131,7 @@ export default function OverviewPage() {
             <ArrowUpRight className="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
           </Link>
           <Link
-            href="/integrations"
+            href="/models"
             className="group flex items-center gap-3 p-4 rounded-lg border border-border hover:border-accent/40 hover:bg-accent/5 transition-colors"
           >
             <Package className="w-5 h-5 text-warning" />

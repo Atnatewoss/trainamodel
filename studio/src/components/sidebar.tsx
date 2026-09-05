@@ -9,7 +9,6 @@ import {
   Package,
   Gear,
   ArrowUpRight,
-  PuzzlePiece,
 } from "@phosphor-icons/react";
 
 const nav = [
@@ -17,7 +16,6 @@ const nav = [
   { href: "/datasets", label: "Datasets", icon: Database },
   { href: "/training", label: "Training", icon: Train },
   { href: "/models", label: "Models", icon: Package },
-  { href: "/integrations", label: "Integrations", icon: PuzzlePiece },
   { href: "/settings", label: "Settings", icon: Gear },
 ];
 
@@ -25,8 +23,8 @@ export function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:border-r border-border bg-surface h-screen sticky top-0">
-      <div className="flex items-center gap-2.5 px-5 h-16 border-b border-border">
+    <aside className="hidden lg:flex lg:flex-col lg:w-56 lg:border-r border-border bg-surface h-screen sticky top-0">
+      <div className="flex items-center gap-2.5 px-5 h-12 border-b border-border">
         <div className="w-7 h-7 rounded-lg bg-accent flex items-center justify-center">
           <span className="text-white font-semibold text-sm">T</span>
         </div>

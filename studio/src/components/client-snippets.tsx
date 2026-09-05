@@ -106,7 +106,7 @@ console.log(result); // predicted "${targetSafe}"`,
         return (
           <div
             key={s.lang}
-            className="rounded-xl border border-border bg-surface overflow-hidden"
+            className="rounded-lg border border-border bg-surface overflow-hidden"
           >
             <div className="flex items-center justify-between px-4 py-2.5 border-b border-border">
               <div className="flex items-center gap-2">
@@ -124,7 +124,7 @@ console.log(result); // predicted "${targetSafe}"`,
           </div>
         );
       })}
-      <div className="rounded-xl border border-border bg-surface p-4 space-y-2">
+      <div className="rounded-lg border border-border bg-surface p-4 space-y-2">
         <p className="text-sm font-medium">Model artifacts</p>
         <div className="space-y-1 font-mono text-xs text-muted">
           {artifacts.map((p) => (
