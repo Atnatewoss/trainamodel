@@ -194,9 +194,9 @@ export default function TrainingPage() {
   }
 
   return (
-    <div className="p-6 lg:p-8 max-w-6xl space-y-8">
+    <div className="p-4 lg:p-5 max-w-6xl space-y-5">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Training</h1>
+        <h1 className="text-lg font-semibold tracking-tight">Training</h1>
         <p className="text-muted text-sm mt-1">
           Configure and run model training on a loaded dataset.
         </p>
@@ -204,7 +204,7 @@ export default function TrainingPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          <section className="rounded-xl border border-border bg-surface p-5 space-y-5">
+          <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
             <h2 className="text-sm font-medium">Dataset</h2>
             {allDatasets.length === 0 ? (
               <div className="flex items-center gap-2 text-xs text-muted p-3 rounded-lg bg-surface-raised">
@@ -282,7 +282,7 @@ export default function TrainingPage() {
             )}
           </section>
 
-          <section className="rounded-xl border border-border bg-surface p-5 space-y-5">
+          <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
             <h2 className="text-sm font-medium">Task Type</h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {taskTypes.map((t) => (
@@ -308,7 +308,7 @@ export default function TrainingPage() {
             </div>
           </section>
 
-          <section className="rounded-xl border border-border bg-surface p-5 space-y-5">
+          <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
             <h2 className="text-sm font-medium">Compute</h2>
             <div className="flex gap-2">
               {([
@@ -343,12 +343,12 @@ export default function TrainingPage() {
             </div>
           </section>
 
-          <section className="rounded-xl border border-border bg-surface p-5 space-y-5">
+          <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
             <div className="flex items-center gap-2">
               <Gear className="w-4 h-4 text-muted" />
               <h2 className="text-sm font-medium">Hyperparameters</h2>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
               {[
                 { label: "Epochs", value: epochs, set: setEpochs, step: 1 },
                 { label: "Batch Size", value: batchSize, set: setBatchSize, step: 1 },
@@ -385,7 +385,7 @@ export default function TrainingPage() {
             </div>
           </section>
 
-          <section className="rounded-xl border border-border bg-surface p-5 space-y-5">
+          <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
             <div className="flex items-center gap-2">
               <Gear className="w-4 h-4 text-muted" />
               <h2 className="text-sm font-medium">Optimizer</h2>
@@ -458,7 +458,7 @@ export default function TrainingPage() {
         </div>
 
         <div className="space-y-6">
-          <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
+          <section className="rounded-lg border border-border bg-surface p-4 space-y-3">
             <h2 className="text-sm font-medium">Training Runs</h2>
             {runs.length === 0 ? (
               <p className="text-xs text-muted p-3 bg-surface-raised rounded-lg">
@@ -513,7 +513,7 @@ export default function TrainingPage() {
             )}
           </section>
 
-          <section className="rounded-xl border border-border bg-surface p-5 space-y-3">
+          <section className="rounded-lg border border-border bg-surface p-5 space-y-3">
             <h2 className="text-sm font-medium">Logs</h2>
             <div className="font-mono text-xs text-muted bg-surface-raised rounded-lg p-3 h-64 overflow-auto whitespace-pre-wrap">
               {logs ? (

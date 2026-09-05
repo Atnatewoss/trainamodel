@@ -4,20 +4,20 @@ import { FileTs, Terminal } from "@phosphor-icons/react";
 
 export default function IntegrationsPage() {
   return (
-    <div className="p-6 lg:p-8 max-w-6xl space-y-8">
+    <div className="p-4 lg:p-5 max-w-6xl space-y-5">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Integrations</h1>
+        <h1 className="text-lg font-semibold tracking-tight">Integrations</h1>
         <p className="text-muted text-sm mt-1">
           Integrate trained models into your applications using our Python and TypeScript SDKs.
         </p>
       </header>
 
-      <section className="rounded-xl border border-border bg-surface overflow-hidden">
-        <div className="px-5 py-4 border-b border-border flex items-center gap-2">
+      <section className="rounded-lg border border-border bg-surface overflow-hidden">
+        <div className="px-4 py-3 border-b border-border flex items-center gap-2">
           <Terminal className="w-4 h-4 text-accent" />
           <h2 className="text-sm font-medium">Python Integration</h2>
         </div>
-        <div className="p-5 space-y-4">
+        <div className="p-4 space-y-3">
           <p className="text-sm text-muted">
             Install the Python package and load your model for inference.
           </p>
@@ -27,12 +27,12 @@ export default function IntegrationsPage() {
         </div>
       </section>
 
-      <section className="rounded-xl border border-border bg-surface overflow-hidden">
-        <div className="px-5 py-4 border-b border-border flex items-center gap-2">
+      <section className="rounded-lg border border-border bg-surface overflow-hidden">
+        <div className="px-4 py-3 border-b border-border flex items-center gap-2">
           <FileTs className="w-4 h-4 text-accent" />
           <h2 className="text-sm font-medium">TypeScript Integration</h2>
         </div>
-        <div className="p-5 space-y-4">
+        <div className="p-4 space-y-3">
           <p className="text-sm text-muted">
             Install the NPM package to use the model in Node.js or the browser.
           </p>

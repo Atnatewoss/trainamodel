@@ -77,8 +77,8 @@ function ModelCard({ model }: { model: TrainedModel }) {
   }
 
   return (
-    <div className="rounded-xl border border-border bg-surface overflow-hidden">
-      <div className="p-5 space-y-4">
+    <div className="rounded-lg border border-border bg-surface overflow-hidden">
+      <div className="p-4 space-y-3">
         <div className="flex items-start justify-between">
           <div>
             <h3 className="font-medium capitalize">{model.name}</h3>
@@ -230,29 +230,29 @@ export default function ModelsPage() {
   const canReset = search || taskFilter !== "all" || optimizerFilter !== "all";
 
   return (
-    <div className="p-6 lg:p-8 max-w-6xl space-y-8">
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="p-4 lg:p-5 max-w-6xl space-y-5">
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Models</h1>
+          <h1 className="text-lg font-semibold tracking-tight">Models</h1>
           <p className="text-muted text-sm mt-1">
             Your trained models and those pulled from Hugging Face.
           </p>
         </div>
-        <button className="flex items-center gap-2 px-4 py-2 bg-accent text-white rounded-lg text-sm font-medium hover:bg-accent/90 transition-colors shadow-sm">
+        <button className="flex items-center gap-2 px-3 py-1.5 bg-accent text-white rounded-lg text-sm font-medium hover:bg-accent/90 transition-colors shadow-sm">
           <Download className="w-4 h-4" />
           Pull from Hugging Face
         </button>
       </header>
 
-      <section className="rounded-xl border border-border bg-surface overflow-hidden">
-        <div className="px-5 py-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <section className="rounded-lg border border-border bg-surface overflow-hidden">
+        <div className="px-4 py-3 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h2 className="text-sm font-medium">Trained Models</h2>
           <span className="text-xs text-muted">
             {filtered.length} of {models.length} model{models.length === 1 ? "" : "s"}
           </span>
         </div>
 
-        <div className="p-5 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="p-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={taskFilter}
@@ -318,7 +318,7 @@ export default function ModelsPage() {
             </p>
           </div>
         ) : (
-          <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
             {filtered.map((m) => (
               <ModelCard key={m.id} model={m} />
             ))}
@@ -326,7 +326,7 @@ export default function ModelsPage() {
         )}
       </section>
 
-      <section className="rounded-xl border border-border bg-surface p-5">
+      <section className="rounded-lg border border-border bg-surface p-5">
         <div className="flex items-center gap-2 mb-3">
           <Gear className="w-4 h-4 text-muted" />
           <h2 className="text-sm font-medium">CLI Reference</h2>

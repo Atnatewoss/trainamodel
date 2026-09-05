@@ -53,7 +53,7 @@ function DatasetCard({
   loading: boolean;
 }) {
   return (
-    <div className="rounded-xl border border-border bg-surface p-5 space-y-4 hover:border-accent/30 transition-colors">
+    <div className="rounded-lg border border-border bg-surface p-4 space-y-3 hover:border-accent/30 transition-colors">
       <div className="flex items-start justify-between">
         <div>
           <h3 className="font-medium capitalize">{dataset.name}</h3>
@@ -183,15 +183,15 @@ export default function DatasetsPage() {
   ];
 
   return (
-    <div className="p-6 lg:p-8 max-w-6xl space-y-8">
+    <div className="p-4 lg:p-5 max-w-6xl space-y-5">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Datasets</h1>
+        <h1 className="text-lg font-semibold tracking-tight">Datasets</h1>
         <p className="text-muted text-sm mt-1">
           Load your data or start with a sample dataset.
         </p>
       </header>
 
-      <div className="rounded-xl border border-border bg-surface p-6">
+      <div className="rounded-lg border border-border bg-surface p-6">
         <div className="flex gap-1 p-1 bg-surface-raised rounded-lg w-fit mb-6">
           {(["file", "url", "folder"] as const).map((s) => (
             <button
@@ -274,8 +274,8 @@ export default function DatasetsPage() {
         )}
       </div>
 
-      <section className="rounded-xl border border-border bg-surface">
-        <div className="px-5 py-4 border-b border-border flex items-center justify-between">
+      <section className="rounded-lg border border-border bg-surface">
+        <div className="px-4 py-3 border-b border-border flex items-center justify-between">
           <h2 className="text-sm font-medium">
             Available Datasets
           </h2>
@@ -291,7 +291,7 @@ export default function DatasetsPage() {
             </p>
           </div>
         ) : (
-          <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {allDatasets.map((ds) => (
               <DatasetCard
                 key={ds.id}
@@ -304,8 +304,8 @@ export default function DatasetsPage() {
         )}
       </section>
 
-      <section className="rounded-xl border border-border bg-surface">
-        <div className="px-5 py-4 border-b border-border">
+      <section className="rounded-lg border border-border bg-surface">
+        <div className="px-4 py-3 border-b border-border">
           <h2 className="text-sm font-medium">Supported Formats</h2>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-px bg-border">
