@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   Package,
@@ -14,7 +15,11 @@ import {
   Gear,
   Copy,
   ArrowRight,
+  MagnifyingGlass,
+  Download,
 } from "@phosphor-icons/react";
+import { formatDate } from "@/lib/dates";
+import { formatTask } from "@/lib/model";
 
 interface TrainedModel {
   id: string;
@@ -38,13 +43,6 @@ interface TrainedModel {
   num_classes: number;
   size_mb: number | null;
   has_plot: boolean;
-}
-
-function formatTime(iso: string): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString();
 }
 
 function splitFractions(m: TrainedModel) {
@@ -94,7 +92,7 @@ function ModelCard({ model }: { model: TrainedModel }) {
         <div className="flex flex-wrap gap-1.5">
           <span className="flex items-center gap-1 text-[11px] text-accent bg-accent/10 px-2 py-0.5 rounded-full">
             <Tag className="w-3 h-3" />
-            {model.task}
+            {formatTask(model.task)}
           </span>
           <span className="flex items-center gap-1 text-[11px] text-muted bg-surface-raised px-2 py-0.5 rounded-full">
             <Table className="w-3 h-3" />
@@ -143,11 +141,13 @@ function ModelCard({ model }: { model: TrainedModel }) {
         )}
 
         {model.has_plot && (
-          <img
+          <Image
             src={`/api/models/${model.id}/plot`}
             alt={`${model.name} training curves`}
-            className="w-full rounded-lg border border-border bg-background"
-            loading="lazy"
+            width={800}
+            height={320}
+            unoptimized
+            className="w-full h-auto rounded-lg border border-border bg-background"
           />
         )}
 
@@ -161,7 +161,7 @@ function ModelCard({ model }: { model: TrainedModel }) {
           </Link>
           <span className="flex items-center gap-1.5 text-[11px] text-muted">
             <Clock className="w-3 h-3" />
-            {formatTime(model.created_at)}
+            {formatDate(model.created_at)}
           </span>
           <button
             onClick={copyPath}
@@ -183,6 +183,9 @@ function ModelCard({ model }: { model: TrainedModel }) {
 export default function ModelsPage() {
   const [models, setModels] = useState<TrainedModel[]>([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [taskFilter, setTaskFilter] = useState("all");
+  const [optimizerFilter, setOptimizerFilter] = useState("all");
 
   useEffect(() => {
     let cancelled = false;
@@ -200,21 +203,104 @@ export default function ModelsPage() {
     };
   }, []);
 
+  const tasks = useMemo(
+    () =>
+      Array.from(new Set(models.map((m) => m.task).filter(Boolean))).sort(),
+    [models]
+  );
+  const optimizers = useMemo(
+    () =>
+      Array.from(new Set(models.map((m) => m.optimizer).filter(Boolean))).sort(),
+    [models]
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return models.filter((m) => {
+      if (taskFilter !== "all" && m.task !== taskFilter) return false;
+      if (optimizerFilter !== "all" && m.optimizer !== optimizerFilter)
+        return false;
+      if (!q) return true;
+      return [m.name, m.id, m.target_column, m.optimizer, m.task]
+        .filter(Boolean)
+        .some((v) => v!.toLowerCase().includes(q));
+    });
+  }, [models, search, taskFilter, optimizerFilter]);
+
+  const canReset = search || taskFilter !== "all" || optimizerFilter !== "all";
+
   return (
     <div className="p-6 lg:p-8 max-w-6xl space-y-8">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Models</h1>
-        <p className="text-muted text-sm mt-1">
-          Your trained models and client libraries.
-        </p>
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Models</h1>
+          <p className="text-muted text-sm mt-1">
+            Your trained models and those pulled from Hugging Face.
+          </p>
+        </div>
+        <button className="flex items-center gap-2 px-4 py-2 bg-accent text-white rounded-lg text-sm font-medium hover:bg-accent/90 transition-colors shadow-sm">
+          <Download className="w-4 h-4" />
+          Pull from Hugging Face
+        </button>
       </header>
 
-      <section className="rounded-xl border border-border bg-surface">
-        <div className="px-5 py-4 border-b border-border flex items-center justify-between">
+      <section className="rounded-xl border border-border bg-surface overflow-hidden">
+        <div className="px-5 py-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h2 className="text-sm font-medium">Trained Models</h2>
           <span className="text-xs text-muted">
-            {models.length} model{models.length === 1 ? "" : "s"}
+            {filtered.length} of {models.length} model{models.length === 1 ? "" : "s"}
           </span>
+        </div>
+
+        <div className="p-5 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={taskFilter}
+              onChange={(e) => setTaskFilter(e.target.value)}
+              className="px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-accent/40 transition-colors"
+            >
+              <option value="all">All tasks</option>
+              {tasks.map((t) => (
+                <option key={t} value={t}>
+                  {formatTask(t)}
+                </option>
+              ))}
+            </select>
+            <select
+              value={optimizerFilter}
+              onChange={(e) => setOptimizerFilter(e.target.value)}
+              className="px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent/40 transition-colors"
+            >
+              <option value="all">All optimizers</option>
+              {optimizers.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+            {canReset && (
+              <button
+                onClick={() => {
+                  setSearch("");
+                  setTaskFilter("all");
+                  setOptimizerFilter("all");
+                }}
+                className="text-xs text-muted hover:text-foreground transition-colors underline"
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+          <div className="relative w-full sm:w-72 shrink-0">
+            <MagnifyingGlass className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by name, id, target, optimizer..."
+              className="w-full pl-9 pr-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors"
+            />
+          </div>
         </div>
 
         {loading ? (
@@ -222,16 +308,18 @@ export default function ModelsPage() {
             <Spinner className="w-4 h-4 text-accent animate-spin" />
             Loading models...
           </div>
-        ) : models.length === 0 ? (
+        ) : filtered.length === 0 ? (
           <div className="p-8 text-center">
             <Package className="w-10 h-10 text-muted mx-auto mb-3" />
             <p className="text-sm text-muted">
-              No models yet. Train a model to see it here.
+              {models.length === 0
+                ? "No models yet. Train a model to see it here."
+                : "No models match your filters."}
             </p>
           </div>
         ) : (
           <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
-            {models.map((m) => (
+            {filtered.map((m) => (
               <ModelCard key={m.id} model={m} />
             ))}
           </div>
