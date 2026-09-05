@@ -200,15 +200,17 @@ export default function DatasetsPage() {
               </p>
             </div>
           ) : (
-            filtered.map((ds) => (
+            filtered.map((ds, index) => (
               <div
                 key={ds.id}
                 onClick={() => router.push(`/datasets/${ds.id}`)}
                 className="group flex flex-col lg:flex-row lg:items-center justify-between p-4 hover:bg-surface-raised cursor-pointer transition-colors gap-4"
               >
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-medium capitalize truncate">{ds.name}</h3>
+                <div className="flex-1 min-w-0 flex items-start gap-3">
+                  <span className="text-[11px] font-mono text-muted mt-0.5 w-4 shrink-0">{index + 1}.</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-medium capitalize truncate">{ds.name}</h3>
                     {ds.type === "loaded" ? (
                       <span className="flex shrink-0 items-center gap-1 text-[10px] text-success bg-success/10 px-1.5 py-0.5 rounded-sm border border-success/20">
                         <CheckCircle weight="fill" className="w-3 h-3" />
@@ -221,6 +223,7 @@ export default function DatasetsPage() {
                     )}
                   </div>
                   <p className="text-xs text-muted mt-1 font-mono truncate">{ds.filename}</p>
+                </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted lg:w-3/5">
@@ -300,8 +303,14 @@ export default function DatasetsPage() {
       </section>
 
       {uploadModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
-          <div className="bg-surface border border-border rounded-lg shadow-xl w-full max-w-xl overflow-hidden flex flex-col">
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm"
+          onClick={() => setUploadModalOpen(false)}
+        >
+          <div 
+            className="bg-surface border border-border rounded-lg shadow-xl w-full max-w-xl overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="px-4 py-3 border-b border-border flex items-center justify-between">
               <h2 className="text-sm font-medium">New Dataset</h2>
               <button

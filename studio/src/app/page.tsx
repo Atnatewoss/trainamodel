@@ -131,7 +131,7 @@ export default function OverviewPage() {
             <ArrowUpRight className="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
           </Link>
           <Link
-            href="/integrations"
+            href="/models"
             className="group flex items-center gap-3 p-4 rounded-lg border border-border hover:border-accent/40 hover:bg-accent/5 transition-colors"
           >
             <Package className="w-5 h-5 text-warning" />
