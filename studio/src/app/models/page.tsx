@@ -49,14 +49,14 @@ function splitFractions(m: TrainedModel) {
   const total = m.split?.train + m.split?.val + m.split?.test || 0;
   if (!total) return null;
   return {
-    train: (m.split.train / total) * 100,
-    val: (m.split.val / total) * 100,
-    test: (m.split.test / total) * 100,
+    train: (split.train / total) * 100,
+    val: (split.val / total) * 100,
+    test: (split.test / total) * 100,
   };
 }
 
-function ModelCard({ model }: { model: TrainedModel }) {
-  const fracs = splitFractions(model);
+function ModelCard({ model, index }: { model: TrainedModel; index: number }) {
+  const fracs = model.split ? calculateFractions(model.split) : null;
   const hasAcc = "accuracy" in model.test;
   const testMetric = hasAcc
     ? `${((model.test.accuracy as number) * 100).toFixed(1)}% acc`
@@ -80,11 +80,14 @@ function ModelCard({ model }: { model: TrainedModel }) {
     <div className="rounded-lg border border-border bg-surface overflow-hidden">
       <div className="p-4 space-y-3">
         <div className="flex items-start justify-between">
-          <div>
-            <h3 className="font-medium capitalize">{model.name}</h3>
-            <p className="text-xs text-muted mt-0.5 font-mono">{model.id}</p>
+          <div className="flex items-start gap-3">
+            <span className="text-[11px] font-mono text-muted mt-0.5 w-4 shrink-0">{index + 1}.</span>
+            <div>
+              <h3 className="font-medium capitalize">{model.name}</h3>
+              <p className="text-xs text-muted mt-0.5 font-mono">{model.id}</p>
+            </div>
           </div>
-          <span className="text-[11px] text-muted bg-surface-raised px-2 py-0.5 rounded-full font-mono">
+          <span className="text-[11px] text-muted bg-surface-raised px-2 py-0.5 rounded-sm border border-border font-mono">
             {model.optimizer}
           </span>
         </div>
@@ -186,6 +189,7 @@ export default function ModelsPage() {
   const [search, setSearch] = useState("");
   const [taskFilter, setTaskFilter] = useState("all");
   const [optimizerFilter, setOptimizerFilter] = useState("all");
+  const [sortFilter, setSortFilter] = useState("newest");
 
   useEffect(() => {
     let cancelled = false;
@@ -216,7 +220,7 @@ export default function ModelsPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return models.filter((m) => {
+    const result = models.filter((m) => {
       if (taskFilter !== "all" && m.task !== taskFilter) return false;
       if (optimizerFilter !== "all" && m.optimizer !== optimizerFilter)
         return false;
@@ -225,9 +229,15 @@ export default function ModelsPage() {
         .filter(Boolean)
         .some((v) => v!.toLowerCase().includes(q));
     });
-  }, [models, search, taskFilter, optimizerFilter]);
+    result.sort((a, b) => {
+      const tA = new Date(a.created_at).getTime();
+      const tB = new Date(b.created_at).getTime();
+      return sortFilter === "newest" ? tB - tA : tA - tB;
+    });
+    return result;
+  }, [models, search, taskFilter, optimizerFilter, sortFilter]);
 
-  const canReset = search || taskFilter !== "all" || optimizerFilter !== "all";
+  const canReset = search || taskFilter !== "all" || optimizerFilter !== "all" || sortFilter !== "newest";
 
   return (
     <div className="p-4 lg:p-5 max-w-6xl space-y-5">
@@ -252,12 +262,30 @@ export default function ModelsPage() {
           </span>
         </div>
 
-        <div className="p-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="relative w-full sm:w-72 shrink-0">
+            <MagnifyingGlass className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by name, id, target, optimizer..."
+              className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors"
+            />
+          </div>
           <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={sortFilter}
+              onChange={(e) => setSortFilter(e.target.value)}
+              className="px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-accent/40 transition-colors"
+            >
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+            </select>
             <select
               value={taskFilter}
               onChange={(e) => setTaskFilter(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-accent/40 transition-colors"
+              className="px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-accent/40 transition-colors"
             >
               <option value="all">All tasks</option>
               {tasks.map((t) => (
@@ -269,7 +297,7 @@ export default function ModelsPage() {
             <select
               value={optimizerFilter}
               onChange={(e) => setOptimizerFilter(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent/40 transition-colors"
+              className="px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent/40 transition-colors"
             >
               <option value="all">All optimizers</option>
               {optimizers.map((o) => (
@@ -284,22 +312,13 @@ export default function ModelsPage() {
                   setSearch("");
                   setTaskFilter("all");
                   setOptimizerFilter("all");
+                  setSortFilter("newest");
                 }}
                 className="text-xs text-muted hover:text-foreground transition-colors underline"
               >
                 Clear filters
               </button>
             )}
-          </div>
-          <div className="relative w-full sm:w-72 shrink-0">
-            <MagnifyingGlass className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, id, target, optimizer..."
-              className="w-full pl-9 pr-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors"
-            />
           </div>
         </div>
 
@@ -318,9 +337,9 @@ export default function ModelsPage() {
             </p>
           </div>
         ) : (
-          <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
-            {filtered.map((m) => (
-              <ModelCard key={m.id} model={m} />
+          <div className="p-4 flex flex-col gap-4">
+            {filtered.map((m, i) => (
+              <ModelCard key={m.id} model={m} index={i} />
             ))}
           </div>
         )}

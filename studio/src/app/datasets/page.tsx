@@ -60,6 +60,7 @@ export default function DatasetsPage() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [taskFilter, setTaskFilter] = useState("all");
+  const [sortFilter, setSortFilter] = useState("newest");
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
 
   useEffect(() => {
@@ -103,7 +104,7 @@ export default function DatasetsPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return allDatasets.filter((d) => {
+    const result = allDatasets.filter((d) => {
       if (typeFilter !== "all" && d.type !== typeFilter) return false;
       if (taskFilter !== "all" && d.task !== taskFilter) return false;
       if (!q) return true;
@@ -111,9 +112,15 @@ export default function DatasetsPage() {
         .filter(Boolean)
         .some((v) => v!.toLowerCase().includes(q));
     });
-  }, [allDatasets, search, typeFilter, taskFilter]);
+    result.sort((a, b) => {
+      return sortFilter === "newest" 
+        ? b.id.localeCompare(a.id) 
+        : a.id.localeCompare(b.id);
+    });
+    return result;
+  }, [allDatasets, search, typeFilter, taskFilter, sortFilter]);
 
-  const canReset = search || typeFilter !== "all" || taskFilter !== "all";
+  const canReset = search || typeFilter !== "all" || taskFilter !== "all" || sortFilter !== "newest";
 
   return (
     <div className="p-4 lg:p-5 max-w-6xl space-y-5">
@@ -142,7 +149,25 @@ export default function DatasetsPage() {
         </div>
 
         <div className="p-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="relative w-full sm:w-72 shrink-0">
+            <MagnifyingGlass className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by name, filename..."
+              className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors"
+            />
+          </div>
           <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={sortFilter}
+              onChange={(e) => setSortFilter(e.target.value)}
+              className="px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-accent/40 transition-colors"
+            >
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+            </select>
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
@@ -170,22 +195,13 @@ export default function DatasetsPage() {
                   setSearch("");
                   setTypeFilter("all");
                   setTaskFilter("all");
+                  setSortFilter("newest");
                 }}
                 className="text-xs text-muted hover:text-foreground transition-colors underline"
               >
                 Clear filters
               </button>
             )}
-          </div>
-          <div className="relative w-full sm:w-72 shrink-0">
-            <MagnifyingGlass className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, filename..."
-              className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors"
-            />
           </div>
         </div>
 
