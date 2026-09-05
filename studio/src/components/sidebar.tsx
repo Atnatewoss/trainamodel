@@ -9,6 +9,7 @@ import {
   Package,
   Gear,
   ArrowUpRight,
+  PuzzlePiece,
 } from "@phosphor-icons/react";
 
 const nav = [
@@ -16,6 +17,7 @@ const nav = [
   { href: "/datasets", label: "Datasets", icon: Database },
   { href: "/training", label: "Training", icon: Train },
   { href: "/models", label: "Models", icon: Package },
+  { href: "/integrations", label: "Integrations", icon: PuzzlePiece },
   { href: "/settings", label: "Settings", icon: Gear },
 ];
 
