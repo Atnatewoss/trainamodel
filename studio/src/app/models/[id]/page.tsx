@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Spinner,
@@ -15,7 +16,10 @@ import {
   Terminal,
   FileTs,
   Code,
+  Trash,
 } from "@phosphor-icons/react";
+import { formatDate } from "@/lib/dates";
+import { formatTask } from "@/lib/model";
 
 type Tab = "info" | "integrations";
 
@@ -91,10 +95,13 @@ function InfoTab({ model }: { model: ModelDetail }) {
   return (
     <div className="space-y-6">
       {model.has_plot && (
-        <img
+        <Image
           src={`/api/models/${model.id}/plot`}
           alt="Training curves"
-          className="w-full rounded-lg border border-border bg-background"
+          width={880}
+          height={350}
+          unoptimized
+          className="w-full h-auto rounded-lg border border-border bg-background"
         />
       )}
 
@@ -238,10 +245,32 @@ console.log(result); // predicted "${target}"`,
 
 export default function ModelDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const [model, setModel] = useState<ModelDetail | null>(null);
   const [tab, setTab] = useState<Tab>("info");
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function handleDelete() {
+    if (!confirming) {
+      setConfirming(true);
+      return;
+    }
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch(`/api/models/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Delete failed");
+      router.push("/models");
+    } catch {
+      setDeleteError("Failed to delete model.");
+      setDeleting(false);
+      setConfirming(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -285,28 +314,66 @@ export default function ModelDetailPage() {
         </div>
       ) : (
         <>
-          <header className="flex items-start justify-between">
+          <header className="flex items-start justify-between gap-4">
             <div>
               <h1 className="text-2xl font-semibold tracking-tight capitalize">
                 {model.dataset_name}
               </h1>
               <p className="text-sm text-muted font-mono mt-0.5">{model.id}</p>
             </div>
-            <div className="flex flex-wrap justify-end gap-1.5">
-              <span className="flex items-center gap-1 text-xs text-accent bg-accent/10 px-2.5 py-1 rounded-full">
-                <Tag className="w-3 h-3" />
-                {model.task_type}
-              </span>
-              <span className="text-xs text-muted bg-surface-raised px-2.5 py-1 rounded-full font-mono">
-                {model.optimizer}
-              </span>
+            <div className="flex flex-col items-end gap-2">
+              <div className="flex flex-wrap justify-end gap-1.5">
+                <span className="flex items-center gap-1 text-xs text-accent bg-accent/10 px-2.5 py-1 rounded-full">
+                  <Tag className="w-3 h-3" />
+                  {formatTask(model.task_type)}
+                </span>
+                <span className="text-xs text-muted bg-surface-raised px-2.5 py-1 rounded-full font-mono">
+                  {model.optimizer}
+                </span>
+              </div>
+              {confirming ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleDelete}
+                    disabled={deleting}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-danger text-white text-xs font-medium hover:bg-danger/90 transition-colors"
+                  >
+                    {deleting ? (
+                      <Spinner className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Trash weight="fill" className="w-3.5 h-3.5" />
+                    )}
+                    Confirm delete
+                  </button>
+                  <button
+                    onClick={() => {
+                      setConfirming(false);
+                      setDeleteError(null);
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-border text-xs text-muted hover:text-foreground transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={handleDelete}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs text-muted hover:text-danger hover:border-danger/40 transition-colors"
+                >
+                  <Trash className="w-3.5 h-3.5" />
+                  Delete model
+                </button>
+              )}
+              {deleteError && (
+                <p className="text-xs text-danger">{deleteError}</p>
+              )}
             </div>
           </header>
 
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
             <span className="flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5" />
-              {model.created_at}
+              {formatDate(model.created_at)}
             </span>
             <span className="flex items-center gap-1.5">
               <Hash className="w-3.5 h-3.5" />

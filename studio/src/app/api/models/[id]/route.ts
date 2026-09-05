@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readFile, stat } from "fs/promises";
+import { readFile, stat, rm } from "fs/promises";
 import { join } from "path";
 
 export async function GET(
@@ -29,4 +29,27 @@ export async function GET(
   } catch {
     return NextResponse.json({ error: "Model not found" }, { status: 404 });
   }
+}
+
+export async function DELETE(
+  _req: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+  if (!/^[a-f0-9]{12}$/.test(id)) {
+    return NextResponse.json({ error: "Invalid model id" }, { status: 400 });
+  }
+
+  const dir = join(process.env.HOME || "~", ".tam", "models", id);
+
+  try {
+    await rm(dir, { recursive: true, force: true });
+  } catch {
+    return NextResponse.json(
+      { error: "Failed to delete model" },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json({ deleted: id });
 }
