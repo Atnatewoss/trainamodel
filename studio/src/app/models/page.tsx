@@ -17,6 +17,7 @@ import {
   MagnifyingGlass,
   Download,
   X,
+  ArrowUpRight,
 } from "@phosphor-icons/react";
 import { formatDate } from "@/lib/dates";
 import { formatTask } from "@/lib/model";
@@ -470,8 +471,55 @@ export default function ModelsPage() {
                   <p className="text-xs text-danger">{hfError}</p>
                 )}
                 <p className="text-xs text-muted">
-                  The model will be downloaded and saved to ~/.tam/models/. Supports any public Hugging Face model.
+                  Download any public Hugging Face model to ~/.tam/models/.
                 </p>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-medium text-muted">Free Models (no API key)</p>
+                  <a
+                    href="https://huggingface.co/models?sort=downloads"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1 text-[11px] text-accent hover:underline"
+                  >
+                    Browse Hugging Face
+                    <ArrowUpRight className="w-3 h-3" />
+                  </a>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 max-h-56 overflow-y-auto pr-1">
+                  {[
+                    { id: "microsoft/DialoGPT-medium", name: "DialoGPT Medium", task: "conversational", desc: "Conversational AI, chat responses" },
+                    { id: "distilbert-base-uncased", name: "DistilBERT Uncased", task: "fill-mask", desc: "Fast NLP, embeddings, classification" },
+                    { id: "bert-base-uncased", name: "BERT Base Uncased", task: "fill-mask", desc: "General NLP, QA, classification" },
+                    { id: "gpt2", name: "GPT-2", task: "text-generation", desc: "Classic text generation baseline" },
+                    { id: "facebook/bart-large-mnli", name: "BART Large MNLI", task: "zero-shot-classification", desc: "Zero-shot text classification" },
+                    { id: "sentence-transformers/all-MiniLM-L6-v2", name: "MiniLM L6 v2", task: "sentence-similarity", desc: "Fast sentence embeddings" },
+                    { id: "google/vit-base-patch16-224", name: "ViT Base (ImageNet)", task: "image-classification", desc: "Vision Transformer, 224px" },
+                    { id: "xlm-roberta-base", name: "XLM-RoBERTa Base", task: "fill-mask", desc: "Multilingual NLP (100+ languages)" },
+                    { id: "t5-small", name: "T5 Small", task: "text2text-generation", desc: "Text-to-text, translation, summarization" },
+                    { id: "rinna/japanese-gpt2-medium", name: "GPT-2 Medium (JP)", task: "text-generation", desc: "Japanese text generation" },
+                  ].map((m) => (
+                    <button
+                      key={m.id}
+                      onClick={() => { setHfModelId(m.id); setHfError(null); }}
+                      className={`flex items-center justify-between p-2 rounded-lg border text-left transition-colors ${
+                        hfModelId === m.id
+                          ? "border-accent bg-accent/5"
+                          : "border-border hover:border-accent/30 hover:bg-surface-raised"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium truncate">{m.name}</p>
+                        <p className="text-[10px] text-muted truncate">{m.desc}</p>
+                      </div>
+                      <span className="shrink-0 text-[10px] text-muted bg-surface-raised px-1.5 py-0.5 rounded border border-border ml-2 font-mono">
+                        {m.task}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>

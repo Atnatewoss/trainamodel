@@ -19,6 +19,7 @@ import {
   MagnifyingGlass,
   Plus,
   X,
+  ArrowUpRight,
 } from "@phosphor-icons/react";
 import { formatTask } from "@/lib/model";
 
@@ -419,38 +420,87 @@ export default function DatasetsPage() {
               )}
 
               {source === "kaggle" && (
-                <div className="space-y-3">
-                  <label className="text-sm font-medium">Kaggle Dataset</label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={url}
-                      onChange={(e) => { setUrl(e.target.value); setKaggleError(null); }}
-                      placeholder="e.g. zillow/zecon"
-                      disabled={kaggleImporting}
-                      className="flex-1 px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors disabled:opacity-50"
-                    />
-                    <button
-                      onClick={handleKaggleImport}
-                      disabled={kaggleImporting || !url.trim() || !url.trim().includes("/")}
-                      className="px-3 py-1.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-                    >
-                      {kaggleImporting ? (
-                        <>
-                          <Spinner className="w-3.5 h-3.5 animate-spin" />
-                          Importing...
-                        </>
-                      ) : (
-                        "Import"
-                      )}
-                    </button>
+                <div className="space-y-4">
+                  <div className="space-y-3">
+                    <label className="text-sm font-medium">Kaggle Dataset</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={url}
+                        onChange={(e) => { setUrl(e.target.value); setKaggleError(null); }}
+                        placeholder="e.g. zillow/zecon"
+                        disabled={kaggleImporting}
+                        className="flex-1 px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors disabled:opacity-50"
+                      />
+                      <button
+                        onClick={handleKaggleImport}
+                        disabled={kaggleImporting || !url.trim() || !url.trim().includes("/")}
+                        className="px-3 py-1.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+                      >
+                        {kaggleImporting ? (
+                          <>
+                            <Spinner className="w-3.5 h-3.5 animate-spin" />
+                            Importing...
+                          </>
+                        ) : (
+                          "Import"
+                        )}
+                      </button>
+                    </div>
+                    {kaggleError && (
+                      <p className="text-xs text-danger">{kaggleError}</p>
+                    )}
+                    <p className="text-xs text-muted">
+                      Enter the dataset identifier (e.g., username/dataset-name). Requires Kaggle API credentials (~/.kaggle/kaggle.json).
+                    </p>
                   </div>
-                  {kaggleError && (
-                    <p className="text-xs text-danger">{kaggleError}</p>
-                  )}
-                  <p className="text-xs text-muted">
-                    Enter the dataset identifier (e.g., username/dataset-name). You need to have Kaggle API credentials configured (~/.kaggle/kaggle.json).
-                  </p>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-medium text-muted">Popular Datasets</p>
+                      <a
+                        href="https://www.kaggle.com/datasets"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1 text-[11px] text-accent hover:underline"
+                      >
+                        Browse Kaggle
+                        <ArrowUpRight className="w-3 h-3" />
+                      </a>
+                    </div>
+                    <div className="grid grid-cols-1 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                      {[
+                        { id: "kaggle/titanic", name: "Titanic", task: "classification", desc: "Classic survival prediction" },
+                        { id: "kaggle/house-prices-advanced-regression-techniques", name: "House Prices", task: "regression", desc: "Ames housing regression" },
+                        { id: "kaggle/cdigit-digit-recognizer", name: "MNIST Digits", task: "image classification", desc: "Handwritten digit recognition" },
+                        { id: "uciml/iris", name: "Iris", task: "classification", desc: "Classic flower classification" },
+                        { id: "uciml/wine-quality", name: "Wine Quality", task: "regression", desc: "Red wine quality scoring" },
+                        { id: "heptapods/titanic", name: "Titanic Enhanced", task: "classification", desc: "Extended Titanic dataset" },
+                        { id: "c/titanic", name: "Titanic (Competition)", task: "classification", desc: "Kaggle starter competition" },
+                        { id: "thedrcat/aaa-tts", name: "Japanese Female TTS", task: "regression", desc: "Text-to-speech dataset" },
+                        { id: "QualitativeSafetyGpt/Quality", name: "LLM Quality Safety", task: "classification", desc: "LLM output quality ratings" },
+                        { id: "erdemtike/crowd-counting", name: "Crowd Counting", task: "image classification", desc: "ShanghaiTech crowd density" },
+                      ].map((ds) => (
+                        <button
+                          key={ds.id}
+                          onClick={() => { setUrl(ds.id); setKaggleError(null); }}
+                          className={`flex items-center justify-between p-2 rounded-lg border text-left transition-colors ${
+                            url === ds.id
+                              ? "border-accent bg-accent/5"
+                              : "border-border hover:border-accent/30 hover:bg-surface-raised"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-medium truncate">{ds.name}</p>
+                            <p className="text-[10px] text-muted truncate">{ds.desc}</p>
+                          </div>
+                          <span className="shrink-0 text-[10px] text-muted bg-surface-raised px-1.5 py-0.5 rounded border border-border ml-2 font-mono">
+                            {ds.task}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
 
