@@ -12,7 +12,6 @@ import {
   CheckCircle,
   Spinner,
   Database,
-  ArrowUpRight,
   Table,
   Hash,
   Tag,
@@ -151,19 +150,19 @@ export default function DatasetsPage() {
   const [loadingId, setLoadingId] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchDatasets();
+    let cancelled = false;
+    fetch("/api/datasets")
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        setSamples(data.samples || []);
+        setLoaded(data.loaded || []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
-
-  async function fetchDatasets() {
-    try {
-      const res = await fetch("/api/datasets");
-      const data = await res.json();
-      setSamples(data.samples || []);
-      setLoaded(data.loaded || []);
-    } catch {
-      // API not available, show empty state
-    }
-  }
 
   function handleLoad(dataset: DatasetInfo) {
     setLoadingId(dataset.id);

@@ -8,8 +8,17 @@ from torch.utils.data import DataLoader, TensorDataset, random_split
 
 from src.trainer.device import get_device, device_info
 from src.trainer.models import TabularClassifier, TabularRegressor
+from src.trainer.optimizers import build_optimizer, available_optimizers
+from src.trainer.plotting import plot_history, PLOT_FILENAME
 from src.common.config import MODELS_DIR, ensure_dirs
 from src.common.types import TaskType
+
+CLASSIFICATION_TASKS = {
+    TaskType.CLASSIFICATION,
+    TaskType.IMAGE_CLASSIFICATION,
+    TaskType.TEXT_CLASSIFICATION,
+    TaskType.AUDIO_CLASSIFICATION,
+}
 
 
 class Trainer:
@@ -19,18 +28,40 @@ class Trainer:
         epochs: int = 10,
         batch_size: int = 32,
         lr: float = 0.001,
+        optimizer: str = "adam",
+        optimizer_kwargs: dict = None,
+        val_split: float = 0.15,
+        test_split: float = 0.15,
+        task: str | None = None,
         device: str = "auto",
     ):
         self.dataset = dataset
         self.epochs = epochs
         self.batch_size = batch_size
         self.lr = lr
+        self.optimizer_name = optimizer
+        self.optimizer_kwargs = dict(optimizer_kwargs or {})
+        self.val_split = float(val_split)
+        self.test_split = float(test_split)
+        self.task_override = task.lower() if task else None
         self.device = get_device(device)
         self.model = None
         self.history = {"train_loss": [], "val_loss": [], "train_acc": [], "val_acc": []}
+        self.split = {}
+        self._test_metrics = {}
 
     def train(self) -> dict:
         ensure_dirs()
+
+        if not (0.0 <= self.val_split and 0.0 <= self.test_split and self.val_split + self.test_split < 1.0):
+            raise ValueError(
+                f"Invalid split: val_split={self.val_split}, test_split={self.test_split}. "
+                "Both must be >= 0 and their sum must be < 1."
+            )
+
+        self._model_dir = MODELS_DIR / self.dataset.metadata.id
+        self._model_dir.mkdir(parents=True, exist_ok=True)
+
         print(f"Device: {device_info(self.device)}")
         print(f"Dataset: {self.dataset.metadata.name} ({self.dataset.metadata.num_rows} rows)")
 
@@ -38,9 +69,17 @@ class Trainer:
         train_loader, val_loader = self._make_loaders(X, y)
         self._build_model(X.shape[1])
         self._fit(train_loader, val_loader)
+        self._plot_curves()
         self._save()
 
-        return self.history
+        return {
+            "history": self.history,
+            "split": self.split,
+            "optimizer": self.optimizer_name,
+            "test": self._test_metrics,
+            "model_path": str(self._model_dir),
+            "plot_path": str(self._model_dir / PLOT_FILENAME),
+        }
 
     def _prepare_data(self) -> tuple[torch.Tensor, torch.Tensor]:
         data = self.dataset.data
@@ -67,32 +106,74 @@ class Trainer:
         y_raw = df[target].values
         X_raw = df.drop(columns=[target])
 
-        X_raw = X_raw.select_dtypes(include=[np.number])
+        numeric_cols = X_raw.select_dtypes(include=[np.number]).columns.tolist()
+        if not numeric_cols:
+            raise ValueError(
+                f"Target column '{target}' is the only usable column. "
+                "Training requires at least one numeric feature column."
+            )
+        X_raw = X_raw[numeric_cols]
 
         X = torch.tensor(X_raw.values, dtype=torch.float32)
-        y = torch.tensor(y_raw, dtype=torch.long if meta.task_type in (
-            TaskType.CLASSIFICATION, TaskType.IMAGE_CLASSIFICATION,
-            TaskType.TEXT_CLASSIFICATION, TaskType.AUDIO_CLASSIFICATION,
-        ) else torch.float32)
+        is_classification = self._resolve_task(y_raw)
 
-        if y.dtype == torch.float32:
-            y = y.unsqueeze(1)
+        if is_classification:
+            if y_raw.dtype.kind in "USOb":
+                codes, uniques = pd.factorize(y_raw, sort=True)
+                self._label_map = {str(u): int(i) for i, u in enumerate(uniques)}
+                y = torch.tensor(codes, dtype=torch.long)
+            else:
+                self._label_map = None
+                y = torch.tensor(y_raw.astype(np.int64), dtype=torch.long)
+        else:
+            self._label_map = meta.label_map
+            y = torch.tensor(y_raw.astype(np.float32), dtype=torch.float32).unsqueeze(1)
 
-        self._label_map = meta.label_map
+        self._task = (
+            TaskType.CLASSIFICATION if is_classification else TaskType.REGRESSION
+        )
         self._target_name = target
         self._num_features = X.shape[1]
-        self._num_classes = len(torch.unique(y)) if y.dtype == torch.long else 0
+        self._num_classes = int(torch.unique(y).numel()) if is_classification else 0
 
         print(f"Features: {X.shape[1]} columns, Target: {target}")
-        print(f"Split: train/val/test")
 
         return X, y
 
+    def _resolve_task(self, y_raw) -> bool:
+        """Return True if the resolved target is a classification task."""
+        import numpy as np
+
+        if self.task_override in ("classification", "class"):
+            return True
+        if self.task_override in ("regression", "reg"):
+            return False
+
+        y_raw = np.asarray(y_raw)
+        if y_raw.dtype.kind in "USOb":
+            return True
+        unique = np.unique(y_raw)
+        return len(unique) <= 50
+
     def _make_loaders(self, X: torch.Tensor, y: torch.Tensor):
         n = len(X)
-        n_test = int(n * 0.15)
-        n_val = int(n * 0.15)
+        n_test = int(n * self.test_split)
+        n_val = int(n * self.val_split)
+
+        if n - n_val - n_test < 1:
+            n_val = 0
+            n_test = min(n_test, n - 1)
         n_train = n - n_val - n_test
+        n_train = max(n_train, 0)
+
+        self.split = {
+            "total": int(n),
+            "train": int(n_train),
+            "val": int(n_val),
+            "test": int(n_test),
+            "val_fraction": self.val_split,
+            "test_fraction": self.test_split,
+        }
 
         train_ds, val_ds, test_ds = random_split(
             TensorDataset(X, y), [n_train, n_val, n_test],
@@ -104,24 +185,30 @@ class Trainer:
         train_loader = DataLoader(train_ds, batch_size=self.batch_size, shuffle=True)
         val_loader = DataLoader(val_ds, batch_size=self.batch_size, shuffle=False)
 
-        print(f"  Train: {n_train}, Val: {n_val}, Test: {n_test}")
+        print(
+            f"  Split: train={n_train} ({n_train / n:.1%})  "
+            f"val={n_val} ({n_val / n:.1%})  "
+            f"test={n_test} ({n_test / n:.1%})"
+        )
         return train_loader, val_loader
 
     def _build_model(self, input_dim: int):
-        task = self.dataset.metadata.task_type
+        task = self._task
 
-        if task in (TaskType.CLASSIFICATION, TaskType.IMAGE_CLASSIFICATION,
-                     TaskType.TEXT_CLASSIFICATION, TaskType.AUDIO_CLASSIFICATION):
+        if task in CLASSIFICATION_TASKS:
             self.model = TabularClassifier(input_dim, self._num_classes).to(self.device)
             self.criterion = nn.CrossEntropyLoss()
         else:
             self.model = TabularRegressor(input_dim).to(self.device)
             self.criterion = nn.MSELoss()
 
-        self.optimizer = torch.optim.Adam(self.model.parameters(), lr=self.lr)
+        self.optimizer = build_optimizer(
+            self.optimizer_name, self.model, lr=self.lr, **self.optimizer_kwargs
+        )
 
         params = sum(p.numel() for p in self.model.parameters())
         print(f"Model: {self.model.__class__.__name__} ({params:,} params)")
+        print(f"Optimizer: {self.optimizer.__class__.__name__} ({self.optimizer_name})")
 
     def _fit(self, train_loader, val_loader):
         print(f"\nTraining for {self.epochs} epochs...\n")
@@ -146,12 +233,21 @@ class Trainer:
             )
 
         test_loss, test_acc = self._run_epoch(self._test_loader, train=False)
+        if len(self._test_loader.dataset) == 0:
+            self._test_metrics = {"loss": None, "note": "test set empty"}
+        else:
+            metric_key = "accuracy" if test_acc is not None else "mse"
+            self._test_metrics = {"loss": test_loss, metric_key: test_acc if test_acc is not None else test_loss}
+
         print(f"\nTest: loss={test_loss:.4f}", end="")
         if test_acc is not None:
             print(f", acc={test_acc:.2%}", end="")
         print()
 
     def _run_epoch(self, loader, train: bool) -> tuple[float, float | None]:
+        if len(loader.dataset) == 0:
+            return 0.0, None
+
         self.model.train() if train else self.model.eval()
 
         total_loss = 0.0
@@ -183,16 +279,27 @@ class Trainer:
         accuracy = correct / total if total > 0 else None
         return avg_loss, accuracy
 
-    def _save(self):
-        model_dir = MODELS_DIR / self.dataset.metadata.id
-        model_dir.mkdir(parents=True, exist_ok=True)
+    def _plot_curves(self):
+        try:
+            plot_path = plot_history(
+                self.history,
+                str(self._model_dir / PLOT_FILENAME),
+                dataset_name=self.dataset.metadata.name,
+                task_type=self._task.value,
+                optimizer=self.optimizer_name,
+                epochs=self.epochs,
+            )
+            print(f"Plot: {plot_path}")
+        except Exception as e:
+            print(f"Warning: could not render training curves: {e}")
 
-        torch.save(self.model.state_dict(), model_dir / "model.pt")
+    def _save(self):
+        torch.save(self.model.state_dict(), self._model_dir / "model.pt")
 
         meta = {
             "dataset_id": self.dataset.metadata.id,
             "dataset_name": self.dataset.metadata.name,
-            "task_type": self.dataset.metadata.task_type.value,
+            "task_type": self._task.value,
             "model_class": self.model.__class__.__name__,
             "num_features": self._num_features,
             "num_classes": self._num_classes,
@@ -201,11 +308,19 @@ class Trainer:
             "epochs": self.epochs,
             "batch_size": self.batch_size,
             "lr": self.lr,
+            "optimizer": self.optimizer_name,
+            "optimizer_kwargs": self.optimizer_kwargs,
+            "split": self.split,
             "device": str(self.device),
             "history": self.history,
+            "test": self._test_metrics,
+            "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         }
 
-        with open(model_dir / "metadata.json", "w") as f:
+        with open(self._model_dir / "metadata.json", "w") as f:
             json.dump(meta, f, indent=2)
 
-        print(f"Saved to: {model_dir}")
+        print(f"Saved to: {self._model_dir}")
+
+
+__all__ = ["Trainer", "available_optimizers"]
