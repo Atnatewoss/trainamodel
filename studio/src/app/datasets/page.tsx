@@ -22,7 +22,7 @@ import {
 } from "@phosphor-icons/react";
 import { formatTask } from "@/lib/model";
 
-type DatasetSource = "file" | "url" | "folder";
+type DatasetSource = "file" | "url" | "folder" | "kaggle";
 
 interface DatasetInfo {
   id: string;
@@ -56,6 +56,8 @@ export default function DatasetsPage() {
   const [samples, setSamples] = useState<DatasetInfo[]>([]);
   const [loaded, setLoaded] = useState<DatasetInfo[]>([]);
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [kaggleImporting, setKaggleImporting] = useState(false);
+  const [kaggleError, setKaggleError] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -90,6 +92,47 @@ export default function DatasetsPage() {
       setSamples((prev) => prev.filter((s) => s.id !== dataset.id));
       setLoadingId(null);
     }, 1500);
+  }
+
+  async function handleKaggleImport() {
+    const identifier = url.trim();
+    if (!identifier || !identifier.includes("/")) return;
+    setKaggleImporting(true);
+    setKaggleError(null);
+    try {
+      const res = await fetch("/api/datasets/kaggle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setKaggleError(data.error || "Import failed");
+        return;
+      }
+      const ds = data.dataset;
+      const newDataset: DatasetInfo = {
+        id: ds.name,
+        name: ds.name,
+        filename: ds.files?.[0] || ds.path,
+        rows: ds.num_rows,
+        type: "loaded",
+        task: null,
+        size: ds.size_bytes
+          ? ds.size_bytes < 1024 * 1024
+            ? `${(ds.size_bytes / 1024).toFixed(1)} KB`
+            : `${(ds.size_bytes / (1024 * 1024)).toFixed(1)} MB`
+          : "?",
+        columns: ds.columns || [],
+      };
+      setLoaded((prev) => [...prev, newDataset]);
+      setUrl("");
+      setUploadModalOpen(false);
+    } catch {
+      setKaggleError("Network error. Is the server running?");
+    } finally {
+      setKaggleImporting(false);
+    }
   }
 
   const allDatasets = useMemo(() => [
@@ -339,17 +382,17 @@ export default function DatasetsPage() {
             
             <div className="p-4 space-y-4 bg-background">
               <div className="flex gap-1 p-1 bg-surface-raised rounded-lg w-fit">
-                {(["file", "url", "folder"] as const).map((s) => (
+                {(["file", "url", "folder", "kaggle"] as const).map((s) => (
                   <button
                     key={s}
                     onClick={() => setSource(s)}
-                    className={`px-4 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                    className={`px-4 py-1.5 rounded-md text-xs font-medium transition-colors capitalize ${
                       source === s
                         ? "bg-surface text-foreground shadow-sm"
                         : "text-muted hover:text-foreground"
                     }`}
                   >
-                    {s === "file" ? "File" : s === "url" ? "URL / Link" : "Folder"}
+                    {s === "file" ? "File" : s === "url" ? "URL / Link" : s === "folder" ? "Folder" : "Kaggle"}
                   </button>
                 ))}
               </div>
@@ -370,7 +413,43 @@ export default function DatasetsPage() {
                     </button>
                   </div>
                   <p className="text-xs text-muted">
-                    Supports public URLs, Google Drive, Hugging Face, Kaggle
+                    Supports public URLs, Google Drive, Hugging Face
+                  </p>
+                </div>
+              )}
+
+              {source === "kaggle" && (
+                <div className="space-y-3">
+                  <label className="text-sm font-medium">Kaggle Dataset</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={url}
+                      onChange={(e) => { setUrl(e.target.value); setKaggleError(null); }}
+                      placeholder="e.g. zillow/zecon"
+                      disabled={kaggleImporting}
+                      className="flex-1 px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors disabled:opacity-50"
+                    />
+                    <button
+                      onClick={handleKaggleImport}
+                      disabled={kaggleImporting || !url.trim() || !url.trim().includes("/")}
+                      className="px-3 py-1.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+                    >
+                      {kaggleImporting ? (
+                        <>
+                          <Spinner className="w-3.5 h-3.5 animate-spin" />
+                          Importing...
+                        </>
+                      ) : (
+                        "Import"
+                      )}
+                    </button>
+                  </div>
+                  {kaggleError && (
+                    <p className="text-xs text-danger">{kaggleError}</p>
+                  )}
+                  <p className="text-xs text-muted">
+                    Enter the dataset identifier (e.g., username/dataset-name). You need to have Kaggle API credentials configured (~/.kaggle/kaggle.json).
                   </p>
                 </div>
               )}

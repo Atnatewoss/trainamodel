@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Package,
   Terminal,
@@ -14,9 +14,9 @@ import {
   Hash,
   Gear,
   Copy,
-  ArrowRight,
   MagnifyingGlass,
   Download,
+  X,
 } from "@phosphor-icons/react";
 import { formatDate } from "@/lib/dates";
 import { formatTask } from "@/lib/model";
@@ -56,6 +56,7 @@ function splitFractions(m: TrainedModel) {
 }
 
 function ModelCard({ model, index }: { model: TrainedModel; index: number }) {
+  const router = useRouter();
   const fracs = splitFractions(model);
   const hasAcc = "accuracy" in model.test;
   const testMetric = hasAcc
@@ -70,14 +71,18 @@ function ModelCard({ model, index }: { model: TrainedModel; index: number }) {
 
   const [copied, setCopied] = useState(false);
 
-  function copyPath() {
+  function copyPath(e: React.MouseEvent) {
+    e.stopPropagation();
     navigator.clipboard?.writeText(model.id).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }
 
   return (
-    <div className="rounded-lg border border-border bg-surface overflow-hidden">
+    <div 
+      onClick={() => router.push(`/models/${model.id}`)}
+      className="rounded-lg border border-border bg-surface overflow-hidden hover:border-accent/50 hover:shadow-sm cursor-pointer transition-all group"
+    >
       <div className="p-4 space-y-3">
         <div className="flex items-start justify-between">
           <div className="flex items-start gap-3">
@@ -155,13 +160,6 @@ function ModelCard({ model, index }: { model: TrainedModel; index: number }) {
         )}
 
         <div className="flex items-center justify-between pt-1">
-          <Link
-            href={`/models/${model.id}`}
-            className="flex items-center gap-1.5 text-xs text-accent hover:underline transition-colors"
-          >
-            View model
-            <ArrowRight className="w-3 h-3" />
-          </Link>
           <span className="flex items-center gap-1.5 text-[11px] text-muted">
             <Clock className="w-3 h-3" />
             {formatDate(model.created_at)}
@@ -190,6 +188,10 @@ export default function ModelsPage() {
   const [taskFilter, setTaskFilter] = useState("all");
   const [optimizerFilter, setOptimizerFilter] = useState("all");
   const [sortFilter, setSortFilter] = useState("newest");
+  const [hfModalOpen, setHfModalOpen] = useState(false);
+  const [hfModelId, setHfModelId] = useState("");
+  const [hfPulling, setHfPulling] = useState(false);
+  const [hfError, setHfError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -239,6 +241,51 @@ export default function ModelsPage() {
 
   const canReset = search || taskFilter !== "all" || optimizerFilter !== "all" || sortFilter !== "newest";
 
+  async function handleHfPull() {
+    const modelId = hfModelId.trim();
+    if (!modelId || !modelId.includes("/")) return;
+    setHfPulling(true);
+    setHfError(null);
+    try {
+      const res = await fetch("/api/models/hf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model_id: modelId }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setHfError(data.error || "Pull failed");
+        return;
+      }
+      const m = data.model;
+      const newModel: TrainedModel = {
+        id: `hf_${m.safe_name}`,
+        name: m.model_id,
+        task: m.pipeline_tag || "unknown",
+        model_class: m.library_name || "",
+        optimizer: "",
+        epochs: 0,
+        lr: 0,
+        target_column: "",
+        device: "",
+        created_at: new Date().toISOString(),
+        split: { total: 0, train: 0, val: 0, test: 0 },
+        test: {},
+        num_features: 0,
+        num_classes: 0,
+        size_mb: m.size_bytes ? m.size_bytes / (1024 * 1024) : null,
+        has_plot: false,
+      };
+      setModels((prev) => [newModel, ...prev]);
+      setHfModelId("");
+      setHfModalOpen(false);
+    } catch {
+      setHfError("Network error. Is the server running?");
+    } finally {
+      setHfPulling(false);
+    }
+  }
+
   return (
     <div className="p-4 lg:p-5 max-w-6xl space-y-5">
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -248,7 +295,10 @@ export default function ModelsPage() {
             Your trained models and those pulled from Hugging Face.
           </p>
         </div>
-        <button className="flex items-center gap-2 px-3 py-1.5 bg-accent text-white rounded-lg text-sm font-medium hover:bg-accent/90 transition-colors shadow-sm">
+        <button 
+          onClick={() => setHfModalOpen(true)}
+          className="flex items-center gap-2 px-3 py-1.5 bg-accent text-white rounded-lg text-sm font-medium hover:bg-accent/90 transition-colors shadow-sm"
+        >
           <Download className="w-4 h-4" />
           Pull from Hugging Face
         </button>
@@ -369,6 +419,64 @@ export default function ModelsPage() {
           ))}
         </div>
       </section>
+
+      {hfModalOpen && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm"
+          onClick={() => setHfModalOpen(false)}
+        >
+          <div 
+            className="bg-surface border border-border rounded-lg shadow-xl w-full max-w-xl overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+              <h2 className="text-sm font-medium">Pull from Hugging Face</h2>
+              <button
+                onClick={() => setHfModalOpen(false)}
+                className="text-muted hover:text-foreground transition-colors p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            
+            <div className="p-4 space-y-4 bg-background">
+              <div className="space-y-3">
+                <label className="text-sm font-medium">Hugging Face Model ID</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={hfModelId}
+                    onChange={(e) => { setHfModelId(e.target.value); setHfError(null); }}
+                    placeholder="e.g. meta-llama/Llama-2-7b"
+                    disabled={hfPulling}
+                    className="flex-1 px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors disabled:opacity-50"
+                  />
+                  <button
+                    onClick={handleHfPull}
+                    disabled={hfPulling || !hfModelId.trim() || !hfModelId.trim().includes("/")}
+                    className="px-3 py-1.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+                  >
+                    {hfPulling ? (
+                      <>
+                        <Spinner className="w-3.5 h-3.5 animate-spin" />
+                        Pulling...
+                      </>
+                    ) : (
+                      "Pull Model"
+                    )}
+                  </button>
+                </div>
+                {hfError && (
+                  <p className="text-xs text-danger">{hfError}</p>
+                )}
+                <p className="text-xs text-muted">
+                  The model will be downloaded and saved to ~/.tam/models/. Supports any public Hugging Face model.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
