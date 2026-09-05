@@ -49,14 +49,14 @@ function splitFractions(m: TrainedModel) {
   const total = m.split?.train + m.split?.val + m.split?.test || 0;
   if (!total) return null;
   return {
-    train: (split.train / total) * 100,
-    val: (split.val / total) * 100,
-    test: (split.test / total) * 100,
+    train: (m.split.train / total) * 100,
+    val: (m.split.val / total) * 100,
+    test: (m.split.test / total) * 100,
   };
 }
 
 function ModelCard({ model, index }: { model: TrainedModel; index: number }) {
-  const fracs = model.split ? calculateFractions(model.split) : null;
+  const fracs = splitFractions(model);
   const hasAcc = "accuracy" in model.test;
   const testMetric = hasAcc
     ? `${((model.test.accuracy as number) * 100).toFixed(1)}% acc`
