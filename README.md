@@ -43,6 +43,13 @@ pip install -e .
 # train a model
 tam train --data ./my_dataset --task auto --device auto
 
+# choose an optimizer (adam, adamw, sgd, rmsprop, adagrad, adamax)
+tam train --data ./data.csv --optimizer sgd --lr 0.01
+tam train --data ./data.csv --optimizer adamw '--optimizer-kwargs={"weight_decay": 0.01}'
+
+# control the train/val/test split
+tam train --data ./data.csv --val-split 0.1 --test-split 0.2
+
 # generate a client
 tam client --model ./my-model --lang python,typescript
 
