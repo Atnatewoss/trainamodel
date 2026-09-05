@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   Database,
   Train,
@@ -103,7 +104,7 @@ export default function OverviewPage() {
       <section className="rounded-xl border border-border bg-surface p-5">
         <h2 className="text-sm font-medium mb-4">Quick Start</h2>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <a
+          <Link
             href="/datasets"
             className="group flex items-center gap-3 p-4 rounded-lg border border-border hover:border-accent/40 hover:bg-accent/5 transition-colors"
           >
@@ -115,8 +116,8 @@ export default function OverviewPage() {
               </p>
             </div>
             <ArrowUpRight className="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
-          </a>
-          <a
+          </Link>
+          <Link
             href="/training"
             className="group flex items-center gap-3 p-4 rounded-lg border border-border hover:border-accent/40 hover:bg-accent/5 transition-colors"
           >
@@ -128,8 +129,8 @@ export default function OverviewPage() {
               </p>
             </div>
             <ArrowUpRight className="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
-          </a>
-          <a
+          </Link>
+          <Link
             href="/models"
             className="group flex items-center gap-3 p-4 rounded-lg border border-border hover:border-accent/40 hover:bg-accent/5 transition-colors"
           >
@@ -141,7 +142,7 @@ export default function OverviewPage() {
               </p>
             </div>
             <ArrowUpRight className="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
-          </a>
+          </Link>
         </div>
       </section>
     </div>

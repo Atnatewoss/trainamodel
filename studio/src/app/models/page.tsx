@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import {
   Package,
   Terminal,
@@ -12,6 +13,7 @@ import {
   Hash,
   Gear,
   Copy,
+  ArrowRight,
 } from "@phosphor-icons/react";
 
 interface TrainedModel {
@@ -37,27 +39,6 @@ interface TrainedModel {
   size_mb: number | null;
   has_plot: boolean;
 }
-
-const clients = [
-  {
-    lang: "Python",
-    install: "pip install tam-client",
-    usage: `from tam import TAMModel
-
-model = TAMModel.load("./my-model")
-result = model.predict(input_data)
-print(result)`,
-  },
-  {
-    lang: "TypeScript",
-    install: "npm install tam-client",
-    usage: `import { TAMModel } from "tam-client";
-
-const model = TAMModel.load("./my-model");
-const result = model.predict(inputData);
-console.log(result);`,
-  },
-];
 
 function formatTime(iso: string): string {
   if (!iso) return "";
@@ -171,6 +152,13 @@ function ModelCard({ model }: { model: TrainedModel }) {
         )}
 
         <div className="flex items-center justify-between pt-1">
+          <Link
+            href={`/models/${model.id}`}
+            className="flex items-center gap-1.5 text-xs text-accent hover:underline transition-colors"
+          >
+            View model
+            <ArrowRight className="w-3 h-3" />
+          </Link>
           <span className="flex items-center gap-1.5 text-[11px] text-muted">
             <Clock className="w-3 h-3" />
             {formatTime(model.created_at)}
@@ -248,32 +236,6 @@ export default function ModelsPage() {
             ))}
           </div>
         )}
-      </section>
-
-      <section className="rounded-xl border border-border bg-surface">
-        <div className="px-5 py-4 border-b border-border">
-          <h2 className="text-sm font-medium">Client Libraries</h2>
-        </div>
-        <div className="divide-y divide-border">
-          {clients.map((client) => (
-            <div key={client.lang} className="p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-medium">{client.lang}</h3>
-                <span className="text-xs font-mono text-muted bg-surface-raised px-2 py-0.5 rounded">
-                  {client.install}
-                </span>
-              </div>
-              <div className="relative">
-                <pre className="font-mono text-xs text-muted bg-surface-raised rounded-lg p-4 overflow-x-auto">
-                  {client.usage}
-                </pre>
-                <button className="absolute top-2 right-2 p-1.5 rounded-md bg-surface hover:bg-surface-raised text-muted hover:text-foreground transition-colors">
-                  <Copy className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
       </section>
 
       <section className="rounded-xl border border-border bg-surface p-5">
