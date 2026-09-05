@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import Image from "next/image";
 import {
   Cpu,
   Cloud,
@@ -493,10 +494,13 @@ export default function TrainingPage() {
                           </p>
                           <p className="truncate">{run.summary.model_path}</p>
                           {run.plotUrl && (
-                            <img
+                            <Image
                               src={run.plotUrl}
                               alt="Training curves"
-                              className="mt-2 w-full rounded-lg border border-border bg-background"
+                              width={880}
+                              height={350}
+                              unoptimized
+                              className="mt-2 w-full h-auto rounded-lg border border-border bg-background"
                             />
                           )}
                         </div>
