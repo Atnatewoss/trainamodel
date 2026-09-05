@@ -191,7 +191,7 @@ export default function DatasetsPage() {
         </p>
       </header>
 
-      <div className="rounded-lg border border-border bg-surface p-6">
+      <div className="rounded-lg border border-border bg-surface p-4">
         <div className="flex gap-1 p-1 bg-surface-raised rounded-lg w-fit mb-6">
           {(["file", "url", "folder"] as const).map((s) => (
             <button

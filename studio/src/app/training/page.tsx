@@ -202,8 +202,8 @@ export default function TrainingPage() {
         </p>
       </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2 space-y-4">
           <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
             <h2 className="text-sm font-medium">Dataset</h2>
             {allDatasets.length === 0 ? (
@@ -457,7 +457,7 @@ export default function TrainingPage() {
           )}
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-4">
           <section className="rounded-lg border border-border bg-surface p-4 space-y-3">
             <h2 className="text-sm font-medium">Training Runs</h2>
             {runs.length === 0 ? (

@@ -93,7 +93,7 @@ function InfoTab({ model }: { model: ModelDetail }) {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {model.has_plot && (
         <Image
           src={`/api/models/${model.id}/plot`}
@@ -294,7 +294,7 @@ export default function ModelDetailPage() {
   }, [id]);
 
   return (
-    <div className="p-6 lg:p-8 max-w-5xl space-y-6">
+    <div className="p-4 lg:p-5 max-w-5xl space-y-5">
       <Link
         href="/models"
         className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-foreground transition-colors"
