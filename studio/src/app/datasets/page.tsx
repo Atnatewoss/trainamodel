@@ -22,6 +22,7 @@ import {
   ArrowUpRight,
 } from "@phosphor-icons/react";
 import { formatTask } from "@/lib/model";
+import { useToast } from "@/components/toast/provider";
 
 type DatasetSource = "kaggle" | "synthetic" | "file" | "url" | "folder";
 
@@ -51,6 +52,7 @@ const supportedFormats = [
 
 export default function DatasetsPage() {
   const router = useRouter();
+  const { toast } = useToast();
   const [source, setSource] = useState<DatasetSource>("file");
   const [url, setUrl] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -67,6 +69,8 @@ export default function DatasetsPage() {
   const [taskFilter, setTaskFilter] = useState("all");
   const [sortFilter, setSortFilter] = useState("newest");
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
+  const [recSearch, setRecSearch] = useState("");
+  const [recTaskFilter, setRecTaskFilter] = useState("all");
 
   useEffect(() => {
     let cancelled = false;
@@ -94,6 +98,7 @@ export default function DatasetsPage() {
       ]);
       setSamples((prev) => prev.filter((s) => s.id !== dataset.id));
       setLoadingId(null);
+      toast(`Loaded "${dataset.name}"`, "success");
     }, 1500);
   }
 
@@ -131,6 +136,7 @@ export default function DatasetsPage() {
       setLoaded((prev) => [...prev, newDataset]);
       setUrl("");
       setUploadModalOpen(false);
+      toast(`Imported "${ds.name}" from Kaggle`, "success");
     } catch {
       setKaggleError("Network error. Is the server running?");
     } finally {
@@ -172,6 +178,7 @@ export default function DatasetsPage() {
       setLoaded((prev) => [...prev, newDataset]);
       setUrl("");
       setUploadModalOpen(false);
+      toast(`Loaded "${ds.name}" from URL`, "success");
     } catch {
       setUrlError("Network error. Is the server running?");
     } finally {
@@ -496,6 +503,33 @@ export default function DatasetsPage() {
                         <ArrowUpRight className="w-3 h-3" />
                       </a>
                     </div>
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <MagnifyingGlass className="w-3.5 h-3.5 text-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="search"
+                          value={recSearch}
+                          onChange={(e) => setRecSearch(e.target.value)}
+                          placeholder="Search datasets..."
+                          className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-border bg-background text-foreground text-xs placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors"
+                        />
+                      </div>
+                      <div className="flex gap-1">
+                        {["all", "classification", "regression", "image classification"].map((t) => (
+                          <button
+                            key={t}
+                            onClick={() => setRecTaskFilter(t)}
+                            className={`px-2 py-1 rounded-md text-[10px] font-medium transition-colors ${
+                              recTaskFilter === t
+                                ? "bg-accent/10 text-accent"
+                                : "text-muted hover:text-foreground"
+                            }`}
+                          >
+                            {t === "all" ? "All" : t === "image classification" ? "Image" : t.charAt(0).toUpperCase() + t.slice(1)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <div className="grid grid-cols-1 gap-1.5 max-h-80 overflow-y-auto pr-1">
                       {[
                         { id: "kaggle/titanic", name: "Titanic", task: "classification", desc: "Classic survival prediction" },
@@ -621,7 +655,12 @@ export default function DatasetsPage() {
                         { id: "kaggle/sugarcane-disease", name: "Sugarcane Disease", task: "image classification", desc: "Red rot detection" },
                         { id: "kaggle/sunflower-disease", name: "Sunflower Disease", task: "image classification", desc: "Downy mildew detection" },
                         { id: "kaggle/rice-disease-paddy", name: "Rice Paddy Disease", task: "image classification", desc: "Blast and blight detection" },
-                      ].map((ds) => (
+                      ].filter((ds) => {
+                        const q = recSearch.trim().toLowerCase();
+                        if (recTaskFilter !== "all" && ds.task !== recTaskFilter) return false;
+                        if (!q) return true;
+                        return [ds.name, ds.desc, ds.task].some(v => v.toLowerCase().includes(q));
+                      }).map((ds) => (
                         <button
                           key={ds.id}
                           onClick={() => { setUrl(ds.id); setKaggleError(null); handleKaggleImport(ds.id); }}
@@ -729,6 +768,33 @@ export default function DatasetsPage() {
                         <ArrowUpRight className="w-3 h-3" />
                       </a>
                     </div>
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <MagnifyingGlass className="w-3.5 h-3.5 text-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="search"
+                          value={recSearch}
+                          onChange={(e) => setRecSearch(e.target.value)}
+                          placeholder="Search datasets..."
+                          className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-border bg-background text-foreground text-xs placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors"
+                        />
+                      </div>
+                      <div className="flex gap-1">
+                        {["all", "classification", "regression"].map((t) => (
+                          <button
+                            key={t}
+                            onClick={() => setRecTaskFilter(t)}
+                            className={`px-2 py-1 rounded-md text-[10px] font-medium transition-colors ${
+                              recTaskFilter === t
+                                ? "bg-accent/10 text-accent"
+                                : "text-muted hover:text-foreground"
+                            }`}
+                          >
+                            {t === "all" ? "All" : t.charAt(0).toUpperCase() + t.slice(1)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <div className="grid grid-cols-1 gap-1.5 max-h-80 overflow-y-auto pr-1">
                       {[
                         { url: "https://raw.githubusercontent.com/datasciencedojo/datasets/master/titanic.csv", name: "Titanic", task: "classification", desc: "datasciencedojo - 891 rows" },
@@ -792,7 +858,12 @@ export default function DatasetsPage() {
                         { url: "https://raw.githubusercontent.com/CSSEGISandData/COVID-19/master/csse_covid_19_data/csse_covid_19_time_series/time_series_covid19_confirmed_global.csv", name: "COVID-19 Time Series", task: "regression", desc: "JHU CSSE - daily confirmed" },
                         { url: "https://raw.githubusercontent.com/CSSEGISandData/COVID-19/master/csse_covid_19_data/csse_covid_19_time_series/time_series_covid19_deaths_global.csv", name: "COVID-19 Deaths", task: "regression", desc: "JHU CSSE - daily deaths" },
                         { url: "https://raw.githubusercontent.com/datasets-br/covid-19/main/data/cases-brazil-states.csv", name: "COVID-19 Brazil", task: "regression", desc: "Brazil states daily" },
-                      ].map((ds) => (
+                      ].filter((ds) => {
+                        const q = recSearch.trim().toLowerCase();
+                        if (recTaskFilter !== "all" && ds.task !== recTaskFilter) return false;
+                        if (!q) return true;
+                        return [ds.name, ds.desc, ds.task].some(v => v.toLowerCase().includes(q));
+                      }).map((ds) => (
                         <button
                           key={ds.url}
                           onClick={() => { setUrl(ds.url); setUrlError(null); handleUrlLoad(ds.url); }}

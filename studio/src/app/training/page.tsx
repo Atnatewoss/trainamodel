@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import {
   Cpu,
   Cloud,
@@ -13,7 +14,9 @@ import {
   Database,
   Gear,
   Table,
+  Plus,
 } from "@phosphor-icons/react";
+import { useToast } from "@/components/toast/provider";
 
 type Device = "auto" | "cpu" | "cuda" | "mps";
 
@@ -56,6 +59,7 @@ const taskTypes = [
 const optimizers = ["adam", "adamw", "sgd", "rmsprop", "adagrad", "adamax"];
 
 export default function TrainingPage() {
+  const { toast } = useToast();
   const [device, setDevice] = useState<Device>("auto");
   const [task, setTask] = useState("auto");
   const [epochs, setEpochs] = useState(10);
@@ -178,6 +182,7 @@ export default function TrainingPage() {
             : r
         )
       );
+      toast(`Training complete: ${selected.name}`, "success");
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Training failed";
       setError(msg);
@@ -207,11 +212,18 @@ export default function TrainingPage() {
           <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
             <h2 className="text-sm font-medium">Dataset</h2>
             {allDatasets.length === 0 ? (
-              <div className="flex items-center gap-2 text-xs text-muted p-3 rounded-lg bg-surface-raised">
-                <Database className="w-3.5 h-3.5" />
-                <span>
-                  No datasets found. Load a dataset from the Datasets page first.
-                </span>
+              <div className="flex items-center justify-between p-3 rounded-lg bg-surface-raised">
+                <div className="flex items-center gap-2 text-xs text-muted">
+                  <Database className="w-3.5 h-3.5" />
+                  <span>No datasets loaded yet.</span>
+                </div>
+                <Link
+                  href="/datasets"
+                  className="flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Load dataset
+                </Link>
               </div>
             ) : (
               <>

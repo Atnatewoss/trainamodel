@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Package,
   Terminal,
@@ -18,9 +19,11 @@ import {
   Download,
   X,
   ArrowUpRight,
+  Play,
 } from "@phosphor-icons/react";
 import { formatDate } from "@/lib/dates";
 import { formatTask } from "@/lib/model";
+import { useToast } from "@/components/toast/provider";
 
 interface TrainedModel {
   id: string;
@@ -183,6 +186,7 @@ function ModelCard({ model, index }: { model: TrainedModel; index: number }) {
 }
 
 export default function ModelsPage() {
+  const { toast } = useToast();
   const [models, setModels] = useState<TrainedModel[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -280,6 +284,7 @@ export default function ModelsPage() {
       setModels((prev) => [newModel, ...prev]);
       setHfModelId("");
       setHfModalOpen(false);
+      toast(`Pulled "${m.model_id}" from Hugging Face`, "success");
     } catch {
       setHfError("Network error. Is the server running?");
     } finally {
@@ -383,9 +388,18 @@ export default function ModelsPage() {
             <Package className="w-10 h-10 text-muted mx-auto mb-3" />
             <p className="text-sm text-muted">
               {models.length === 0
-                ? "No models yet. Train a model to see it here."
+                ? "No models yet."
                 : "No models match your filters."}
             </p>
+            {models.length === 0 && (
+              <Link
+                href="/training"
+                className="inline-flex items-center gap-1.5 mt-3 text-xs font-medium text-accent hover:underline"
+              >
+                <Play weight="fill" className="w-3.5 h-3.5" />
+                Start training
+              </Link>
+            )}
           </div>
         ) : (
           <div className="p-4 flex flex-col gap-4">
