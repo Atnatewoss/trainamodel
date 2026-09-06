@@ -405,22 +405,91 @@ export default function DatasetsPage() {
                     ))}
                   </div>
                 </div>
-                <div className="grid grid-cols-1 gap-1.5 max-h-60 overflow-y-auto pr-1">
+                <div className="grid grid-cols-1 gap-1.5 max-h-96 overflow-y-auto pr-1">
                   {[
+                    // datasciencedojo
                     { url: "https://raw.githubusercontent.com/datasciencedojo/datasets/master/titanic.csv", name: "Titanic", task: "classification", desc: "datasciencedojo - 891 rows" },
                     { url: "https://raw.githubusercontent.com/datasciencedojo/datasets/master/insurance.csv", name: "Insurance", task: "regression", desc: "datasciencedojo - 1338 rows" },
+                    { url: "https://raw.githubusercontent.com/datasciencedojo/datasets/master/grades.csv", name: "Student Grades", task: "regression", desc: "datasciencedojo - 96 rows" },
+                    { url: "https://raw.githubusercontent.com/datasciencedojo/datasets/master/loan_prediction.csv", name: "Loan Prediction", task: "classification", desc: "datasciencedojo - 614 rows" },
+                    { url: "https://raw.githubusercontent.com/datasciencedojo/datasets/master/mushroom.csv", name: "Mushroom", task: "classification", desc: "datasciencedojo - 8124 rows" },
+                    { url: "https://raw.githubusercontent.com/datasciencedojo/datasets/master/german_credit.csv", name: "German Credit", task: "classification", desc: "datasciencedojo - 1000 rows" },
+                    { url: "https://raw.githubusercontent.com/datasciencedojo/datasets/master/weather.csv", name: "Weather", task: "classification", desc: "datasciencedojo - 10K rows" },
+                    // seaborn
                     { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/iris.csv", name: "Iris", task: "classification", desc: "seaborn - 150 rows" },
                     { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/tips.csv", name: "Restaurant Tips", task: "regression", desc: "seaborn - 244 rows" },
                     { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/diamonds.csv", name: "Diamonds", task: "regression", desc: "seaborn - 53940 rows" },
                     { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/flights.csv", name: "Flights", task: "regression", desc: "seaborn - 144 rows" },
+                    { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/planets.csv", name: "Exoplanets", task: "regression", desc: "seaborn - 1035 rows" },
+                    { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/titanic.csv", name: "Titanic (seaborn)", task: "classification", desc: "seaborn - 891 rows" },
+                    { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/anscombe.csv", name: "Anscombe Quartet", task: "regression", desc: "seaborn - 44 rows" },
+                    { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/brain_networks.csv", name: "Brain Networks", task: "classification", desc: "seaborn - 62 rows, fMRI" },
+                    { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/fmri.csv", name: "fMRI", task: "classification", desc: "seaborn - 1024 rows" },
+                    { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/ucberkeley_admissions.csv", name: "UCB Admissions", task: "classification", desc: "seaborn - 4526 rows" },
+                    { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/attention.csv", name: "Attention", task: "regression", desc: "seaborn - 256 rows" },
+                    { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/government.csv", name: "Government", task: "regression", desc: "seaborn - 300 rows" },
+                    { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/dowjones.csv", name: "Dow Jones", task: "regression", desc: "seaborn - 124 rows, time series" },
+                    { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/seaice.csv", name: "Sea Ice", task: "regression", desc: "seaborn - 12K rows, time series" },
+                    // jbrownlee
                     { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/pima-indians-diabetes.data.csv", name: "Pima Diabetes", task: "classification", desc: "brownlee - 768 rows" },
                     { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/housing.csv", name: "Boston Housing", task: "regression", desc: "brownlee - 506 rows" },
+                    { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/iris.csv", name: "Iris (brownlee)", task: "classification", desc: "brownlee - 150 rows, no header" },
+                    { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/sonar.csv", name: "Sonar (Mines vs Rocks)", task: "classification", desc: "brownlee - 208 rows" },
+                    { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/wine.csv", name: "Wine Quality", task: "classification", desc: "brownlee - 178 rows" },
+                    { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/airline-passengers.csv", name: "Airline Passengers", task: "regression", desc: "brownlee - 144 rows, time series" },
+                    { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/daily-min-temperatures.csv", name: "Daily Temperatures", task: "regression", desc: "brownlee - 3650 rows, time series" },
+                    { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/monthly-sunspots.csv", name: "Monthly Sunspots", task: "regression", desc: "brownlee - 2820 rows, time series" },
+                    { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/daily-temperatures.csv", name: "Daily Temps (NY)", task: "regression", desc: "brownlee - 3650 rows" },
+                    { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/yearly-sunspots.csv", name: "Yearly Sunspots", task: "regression", desc: "brownlee - 309 rows" },
+                    { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/births.csv", name: "US Births", task: "regression", desc: "brownlee - 400K rows" },
+                    { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/daily-min-temperatures.csv", name: "Min Temperatures", task: "regression", desc: "brownlee - 3650 rows, time series" },
+                    { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/shampoo.csv", name: "Shampoo Sales", task: "regression", desc: "brownlee - 36 rows, time series" },
+                    { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/solar.csv", name: "Solar Radiation", task: "regression", desc: "brownlee - 118K rows" },
+                    // vega
                     { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/cars.json", name: "Cars (Vega)", task: "regression", desc: "vega - 406 rows" },
                     { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/stocks.csv", name: "Stock Prices", task: "regression", desc: "vega - 1074 rows" },
-                    { url: "https://raw.githubusercontent.com/owid/co2-data/master/owid-co2-data.csv", name: "OWID CO2", task: "regression", desc: "Our World in Data - 50K+ rows" },
+                    { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/airports.csv", name: "US Airports", task: "classification", desc: "vega - 3376 rows" },
+                    { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/zipcodes.csv", name: "US Zipcodes", task: "regression", desc: "vega - 46K rows" },
+                    { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/wheat.json", name: "Wheat Production", task: "regression", desc: "vega - 200 years" },
+                    { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/population.json", name: "World Population", task: "regression", desc: "vega - 249 rows" },
+                    { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/movies.json", name: "Movies (Vega)", task: "regression", desc: "vega - 3201 rows" },
+                    { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/barley.json", name: "Barley Yields", task: "regression", desc: "vega - 120 rows" },
+                    { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/crimea.json", name: "Crimea War Data", task: "regression", desc: "vega - 114 rows, historical" },
+                    { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/driving.json", name: "Driving vs Fuel", task: "regression", desc: "vega - 96 rows" },
+                    { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/gas.json", name: "Gas Prices", task: "regression", desc: "vega - 118 rows" },
+                    { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/ohlc.json", name: "OHLC Stock Data", task: "regression", desc: "vega - 100 rows" },
+                    { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/co2-concentration.csv", name: "CO2 Concentration", task: "regression", desc: "vega - 738 rows" },
+                    { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/seattle-weather.csv", name: "Seattle Weather", task: "regression", desc: "vega - 1461 rows" },
+                    { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/us-employment.csv", name: "US Employment", task: "regression", desc: "vega - 1252 rows" },
+                    // Our World in Data
+                    { url: "https://raw.githubusercontent.com/owid/co2-data/master/owid-co2-data.csv", name: "OWID CO2 Emissions", task: "regression", desc: "Our World in Data - 50K+ rows" },
                     { url: "https://raw.githubusercontent.com/owid/energy-data/master/owid-energy-data.csv", name: "OWID Energy", task: "regression", desc: "Our World in Data - 22K rows" },
+                    // FiveThirtyEight
+                    { url: "https://raw.githubusercontent.com/fivethirtyeight/data/master/airline-safety/airline-safety.csv", name: "Airline Safety", task: "classification", desc: "FiveThirtyEight - 56 rows" },
+                    { url: "https://raw.githubusercontent.com/fivethirtyeight/data/master/beer-data/beer-ratings.csv", name: "Beer Ratings", task: "regression", desc: "FiveThirtyEight - 150K rows" },
                     { url: "https://raw.githubusercontent.com/fivethirtyeight/data/master/bad-drivers/bad-drivers.csv", name: "Bad Drivers", task: "regression", desc: "FiveThirtyEight - 51 rows" },
+                    { url: "https://raw.githubusercontent.com/fivethirtyeight/data/master/golf/golf.csv", name: "Golf Majors", task: "classification", desc: "FiveThirtyEight - 3K rows" },
+                    { url: "https://raw.githubusercontent.com/fivethirtyeight/data/master/nfl-elo/nfl_games.csv", name: "NFL Games", task: "classification", desc: "FiveThirtyEight - 18K rows" },
+                    // datasets
                     { url: "https://raw.githubusercontent.com/datasets/population/master/data/population.csv", name: "World Population", task: "regression", desc: "datasets - 13K rows" },
+                    { url: "https://raw.githubusercontent.com/datasets/gdp/master/data/gdp.csv", name: "World GDP", task: "regression", desc: "datasets - 12K rows" },
+                    { url: "https://raw.githubusercontent.com/datasets/covid-19/main/data/countries-aggregated.csv", name: "COVID-19 Global", task: "regression", desc: "datasets - 23K rows" },
+                    { url: "https://raw.githubusercontent.com/datasets/unemployment/master/data/unemployment.csv", name: "US Unemployment", task: "regression", desc: "datasets - 10K rows" },
+                    { url: "https://raw.githubusercontent.com/datasets/co2-fossil-by-country/master/data/fossil-fuel-co2-emissions-by-country.csv", name: "Fossil CO2", task: "regression", desc: "datasets - 20K rows" },
+                    // UCI-style (via GitHub)
+                    { url: "https://raw.githubusercontent.com/plotly/datasets/master/2010-alcohol-consumption-by-country.csv", name: "Alcohol Consumption", task: "regression", desc: "plotly - 193 rows" },
+                    { url: "https://raw.githubusercontent.com/plotly/datasets/master/gapminderData.csv", name: "Gapminder", task: "regression", desc: "plotly - 1704 rows" },
+                    { url: "https://raw.githubusercontent.com/plotly/datasets/master/2014_world_gdp_with_codes.csv", name: "World GDP Codes", task: "regression", desc: "plotly - 224 rows" },
+                    { url: "https://raw.githubusercontent.com/plotly/datasets/master/imports-exports-85.csv", name: "Imports/Exports", task: "regression", desc: "plotly - 179 rows" },
+                    { url: "https://raw.githubusercontent.com/plotly/datasets/master/midwest.csv", name: "Midwest Demographics", task: "regression", desc: "plotly - 437 rows" },
+                    { url: "https://raw.githubusercontent.com/plotly/datasets/master/school_earnings.csv", name: "School Earnings", task: "regression", desc: "plotly - 172 rows" },
+                    { url: "https://raw.githubusercontent.com/plotly/datasets/master/iris.csv", name: "Iris (plotly)", task: "classification", desc: "plotly - 150 rows" },
+                    // kearthelme (Kaggle mirror datasets)
+                    { url: "https://raw.githubusercontent.com/keerthikan/Spam SMS Detection Dataset/master/spam.csv", name: "SMS Spam", task: "classification", desc: "5572 rows, text" },
+                    // Scikit-learn style (on GitHub)
+                    { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/penguins.csv", name: "Penguins", task: "classification", desc: "seaborn - 344 rows" },
+                    { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/mpg.csv", name: "MPG (Cars)", task: "regression", desc: "seaborn - 398 rows" },
+                    { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/brain_networks.csv", name: "Brain Networks", task: "classification", desc: "seaborn - 62 rows" },
                   ].filter((ds) => {
                     const q = recSearch.trim().toLowerCase();
                     if (recTaskFilter !== "all" && ds.task !== recTaskFilter) return false;
@@ -531,7 +600,7 @@ export default function DatasetsPage() {
                     ))}
                   </div>
                 </div>
-                <div className="grid grid-cols-1 gap-1.5 max-h-60 overflow-y-auto pr-1">
+                <div className="grid grid-cols-1 gap-1.5 max-h-96 overflow-y-auto pr-1">
                   {[
                     { id: "kaggle/titanic", name: "Titanic", task: "classification", desc: "Classic survival prediction" },
                     { id: "kaggle/house-prices-advanced-regression-techniques", name: "House Prices", task: "regression", desc: "Ames housing regression" },
