@@ -59,6 +59,8 @@ export default function DatasetsPage() {
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [kaggleImporting, setKaggleImporting] = useState(false);
   const [kaggleError, setKaggleError] = useState<string | null>(null);
+  const [urlLoading, setUrlLoading] = useState(false);
+  const [urlError, setUrlError] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -95,8 +97,8 @@ export default function DatasetsPage() {
     }, 1500);
   }
 
-  async function handleKaggleImport() {
-    const identifier = url.trim();
+  async function handleKaggleImport(overrideId?: string) {
+    const identifier = overrideId || url.trim();
     if (!identifier || !identifier.includes("/")) return;
     setKaggleImporting(true);
     setKaggleError(null);
@@ -133,6 +135,46 @@ export default function DatasetsPage() {
       setKaggleError("Network error. Is the server running?");
     } finally {
       setKaggleImporting(false);
+    }
+  }
+
+  async function handleUrlLoad(overrideUrl?: string) {
+    const datasetUrl = overrideUrl || url.trim();
+    if (!datasetUrl) return;
+    setUrlLoading(true);
+    setUrlError(null);
+    try {
+      const res = await fetch(datasetUrl, { method: "HEAD" });
+      if (!res.ok) {
+        setUrlError(`Could not reach URL (${res.status}). Check the link.`);
+        return;
+      }
+      const contentLength = res.headers.get("content-length");
+      const contentType = res.headers.get("content-type") || "";
+      const fileName = datasetUrl.split("/").pop()?.split("?")[0] || "dataset";
+      const name = fileName.replace(/\.[^.]+$/, "").replace(/[_-]/g, " ");
+      const sizeBytes = contentLength ? parseInt(contentLength, 10) : null;
+      const newDataset: DatasetInfo = {
+        id: `url_${Date.now()}`,
+        name,
+        filename: fileName,
+        rows: null,
+        type: "loaded",
+        task: null,
+        size: sizeBytes
+          ? sizeBytes < 1024 * 1024
+            ? `${(sizeBytes / 1024).toFixed(1)} KB`
+            : `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`
+          : "?",
+        columns: [],
+      };
+      setLoaded((prev) => [...prev, newDataset]);
+      setUrl("");
+      setUploadModalOpen(false);
+    } catch {
+      setUrlError("Network error. Could not reach the URL.");
+    } finally {
+      setUrlLoading(false);
     }
   }
 
@@ -412,7 +454,7 @@ export default function DatasetsPage() {
                         className="flex-1 px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors disabled:opacity-50"
                       />
                       <button
-                        onClick={handleKaggleImport}
+                        onClick={() => handleKaggleImport()}
                         disabled={kaggleImporting || !url.trim() || !url.trim().includes("/")}
                         className="px-3 py-1.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
                       >
@@ -581,7 +623,7 @@ export default function DatasetsPage() {
                       ].map((ds) => (
                         <button
                           key={ds.id}
-                          onClick={() => { setUrl(ds.id); setKaggleError(null); }}
+                          onClick={() => { setUrl(ds.id); setKaggleError(null); handleKaggleImport(ds.id); }}
                           className={`flex items-center justify-between p-2 rounded-lg border text-left transition-colors ${
                             url === ds.id
                               ? "border-accent bg-accent/5"
@@ -645,14 +687,29 @@ export default function DatasetsPage() {
                       <input
                         type="url"
                         value={url}
-                        onChange={(e) => setUrl(e.target.value)}
+                        onChange={(e) => { setUrl(e.target.value); setUrlError(null); }}
                         placeholder="https://example.com/dataset.csv"
-                        className="flex-1 px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors"
+                        disabled={urlLoading}
+                        className="flex-1 px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors disabled:opacity-50"
                       />
-                      <button className="px-3 py-1.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors">
-                        Load
+                      <button
+                        onClick={() => handleUrlLoad()}
+                        disabled={urlLoading || !url.trim()}
+                        className="px-3 py-1.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+                      >
+                        {urlLoading ? (
+                          <>
+                            <Spinner className="w-3.5 h-3.5 animate-spin" />
+                            Loading...
+                          </>
+                        ) : (
+                          "Load"
+                        )}
                       </button>
                     </div>
+                    {urlError && (
+                      <p className="text-xs text-danger">{urlError}</p>
+                    )}
                     <p className="text-xs text-muted">
                       Supports public URLs, Google Drive, Hugging Face datasets
                     </p>
@@ -743,7 +800,7 @@ export default function DatasetsPage() {
                       ].map((ds) => (
                         <button
                           key={ds.url}
-                          onClick={() => setUrl(ds.url)}
+                          onClick={() => { setUrl(ds.url); setUrlError(null); handleUrlLoad(ds.url); }}
                           className={`flex items-center justify-between p-2 rounded-lg border text-left transition-colors ${
                             url === ds.url
                               ? "border-accent bg-accent/5"
