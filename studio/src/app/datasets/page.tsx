@@ -429,9 +429,15 @@ export default function DatasetsPage() {
                     {kaggleError && (
                       <p className="text-xs text-danger">{kaggleError}</p>
                     )}
-                    <p className="text-xs text-muted">
-                      Enter the dataset identifier (e.g., username/dataset-name). Requires Kaggle API credentials (~/.kaggle/kaggle.json).
-                    </p>
+                    <div className="rounded-lg border border-accent/30 bg-accent/5 p-3 space-y-1.5">
+                      <p className="text-xs font-medium text-accent">Free API token (30 seconds)</p>
+                      <ol className="text-[11px] text-muted space-y-0.5 list-decimal list-inside">
+                        <li>Go to <a href="https://www.kaggle.com/settings" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">kaggle.com/settings</a></li>
+                        <li>Click <span className="font-medium text-foreground">Create New API Token</span> (downloads kaggle.json)</li>
+                        <li>Move it to <code className="font-mono bg-surface-raised px-1 rounded">~/.kaggle/kaggle.json</code></li>
+                      </ol>
+                      <p className="text-[10px] text-muted">Rate limit: ~1000 requests/hour. Token is free, never expires.</p>
+                    </div>
                   </div>
 
                   <div className="space-y-2">
@@ -632,23 +638,129 @@ export default function DatasetsPage() {
               )}
 
               {source === "url" && (
-                <div className="space-y-3">
-                  <label className="text-sm font-medium">Dataset URL</label>
-                  <div className="flex gap-2">
-                    <input
-                      type="url"
-                      value={url}
-                      onChange={(e) => setUrl(e.target.value)}
-                      placeholder="https://example.com/dataset.zip"
-                      className="flex-1 px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors"
-                    />
-                    <button className="px-3 py-1.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors">
-                      Load
-                    </button>
+                <div className="space-y-4">
+                  <div className="space-y-3">
+                    <label className="text-sm font-medium">Dataset URL</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        value={url}
+                        onChange={(e) => setUrl(e.target.value)}
+                        placeholder="https://example.com/dataset.csv"
+                        className="flex-1 px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors"
+                      />
+                      <button className="px-3 py-1.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors">
+                        Load
+                      </button>
+                    </div>
+                    <p className="text-xs text-muted">
+                      Supports public URLs, Google Drive, Hugging Face datasets
+                    </p>
                   </div>
-                  <p className="text-xs text-muted">
-                    Supports public URLs, Google Drive, Hugging Face
-                  </p>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-medium text-muted">Free Datasets (no auth needed)</p>
+                      <a
+                        href="https://github.com/awesomedata/awesome-public-datasets"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1 text-[11px] text-accent hover:underline"
+                      >
+                        More sources
+                        <ArrowUpRight className="w-3 h-3" />
+                      </a>
+                    </div>
+                    <div className="grid grid-cols-1 gap-1.5 max-h-80 overflow-y-auto pr-1">
+                      {[
+                        { url: "https://raw.githubusercontent.com/datasciencedojo/datasets/master/titanic.csv", name: "Titanic", task: "classification", desc: "datasciencedojo - 891 rows" },
+                        { url: "https://raw.githubusercontent.com/datasciencedojo/datasets/master/insurance.csv", name: "Insurance", task: "regression", desc: "datasciencedojo - 1338 rows" },
+                        { url: "https://raw.githubusercontent.com/datasciencedojo/datasets/master/grades.csv", name: "Student Grades", task: "regression", desc: "datasciencedojo - 96 rows" },
+                        { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/iris.csv", name: "Iris", task: "classification", desc: "seaborn - 150 rows, 4 features" },
+                        { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/tips.csv", name: "Restaurant Tips", task: "regression", desc: "seaborn - 244 rows" },
+                        { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/flights.csv", name: "Flights", task: "regression", desc: "seaborn - 144 rows, monthly" },
+                        { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/planets.csv", name: "Exoplanets", task: "regression", desc: "seaborn - 1035 rows" },
+                        { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/titanic.csv", name: "Titanic (seaborn)", task: "classification", desc: "seaborn - 891 rows" },
+                        { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/diamonds.csv", name: "Diamonds", task: "regression", desc: "seaborn - 53940 rows" },
+                        { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/anscombe.csv", name: "Anscombe Quartet", task: "regression", desc: "seaborn - 44 rows, stats demo" },
+                        { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/brain_networks.csv", name: "Brain Networks", task: "classification", desc: "seaborn - 62 rows, fMRI" },
+                        { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/g fmri.csv", name: "fMRI (grouped)", task: "classification", desc: "seaborn - 1024 rows" },
+                        { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/ucberkeley_admissions.csv", name: "UCB Admissions", task: "classification", desc: "seaborn - 4526 rows" },
+                        { url: "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/attention.csv", name: "Attention", task: "regression", desc: "seaborn - 256 rows" },
+                        { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/iris.csv", name: "Iris (ML repos)", task: "classification", desc: "brownlee - 150 rows, no header" },
+                        { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/pima-indians-diabetes.data.csv", name: "Pima Diabetes", task: "classification", desc: "brownlee - 768 rows" },
+                        { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/housing.csv", name: "Boston Housing", task: "regression", desc: "brownlee - 506 rows" },
+                        { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/sonar.csv", name: "Sonar (Mines vs Rocks)", task: "classification", desc: "brownlee - 208 rows" },
+                        { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/wine.csv", name: "Wine Quality", task: "classification", desc: "brownlee - 178 rows" },
+                        { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/airline-passengers.csv", name: "Airline Passengers", task: "regression", desc: "brownlee - 144 rows, time series" },
+                        { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/daily-min-temperatures.csv", name: "Daily Temperatures", task: "regression", desc: "brownlee - 3650 rows, time series" },
+                        { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/monthly-sunspots.csv", name: "Monthly Sunspots", task: "regression", desc: "brownlee - 2820 rows, time series" },
+                        { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/daily-temperatures.csv", name: "Daily Temps (NY)", task: "regression", desc: "brownlee - 3650 rows" },
+                        { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/s yearly sunspots.csv", name: "Yearly Sunspots", task: "regression", desc: "brownlee - 309 rows" },
+                        { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/births.csv", name: "US Births", task: "regression", desc: "brownlee - 400K rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/cars.json", name: "Cars (Vega)", task: "regression", desc: "vega - 406 rows, classic" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/stocks.csv", name: "Stock Prices", task: "regression", desc: "vega - 1074 rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/airports.csv", name: "US Airports", task: "classification", desc: "vega - 3376 rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/zipcodes.csv", name: "US Zipcodes", task: "regression", desc: "vega - 46K rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/wheat.json", name: "Wheat Production", task: "regression", desc: "vega - 200 years" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/unemployment-across-ages.json", name: "Unemployment Ages", task: "regression", desc: "vega - 161 rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/population.json", name: "World Population", task: "regression", desc: "vega - 249 rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/movies.json", name: "Movies (Vega)", task: "regression", desc: "vega - 3201 rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/barley.json", name: "Barley Yields", task: "regression", desc: "vega - 120 rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/crimea.json", name: "Crimea War Data", task: "regression", desc: "vega - 114 rows, historical" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/driving.json", name: "Driving vs Fuel", task: "regression", desc: "vega - 96 rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/gas.json", name: "Gas Prices", task: "regression", desc: "vega - 118 rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/ohlc.json", name: "OHLC Stock Data", task: "regression", desc: "vega - 100 rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/sf-temps.csv", name: "SF Temperatures", task: "regression", desc: "vega - 2629 rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/co2-concentration.csv", name: "CO2 Concentration", task: "regression", desc: "vega - 738 rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/seattle-weather.csv", name: "Seattle Weather", task: "regression", desc: "vega - 1461 rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/aperam.csv", name: "Aperam Steel Prices", task: "regression", desc: "vega - 804 rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/us-employment.csv", name: "US Employment", task: "regression", desc: "vega - 1252 rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/kc-weather.csv", name: "Kansas City Weather", task: "regression", desc: "vega - 8759 rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/national-unemployment.csv", name: "US Unemployment", task: "regression", desc: "vega - 852 rows" },
+                        { url: "https://raw.githubusercontent.com/vega/vega-datasets/main/data/londonTubeLines.csv", name: "London Tube Lines", task: "classification", desc: "vega - 260 rows" },
+                        { url: "https://raw.githubusercontent.com/owid/owid-datasets/master/datasets/Literacy%20rate%20-%20Our%20World%20in%20Data/Literacy%20rate%20-%20Our%20World%20in%20Data.csv", name: "Global Literacy Rates", task: "regression", desc: "Our World in Data - 5808 rows" },
+                        { url: "https://raw.githubusercontent.com/owid/co2-data/master/owid-co2-data.csv", name: "OWID CO2 Emissions", task: "regression", desc: "Our World in Data - 50K+ rows" },
+                        { url: "https://raw.githubusercontent.com/owid/energy-data/master/owid-energy-data.csv", name: "OWID Energy", task: "regression", desc: "Our World in Data - 22K rows" },
+                        { url: "https://raw.githubusercontent.com/owid/owid-datasets/master/datasets/Income%20per%20capita%20-%20Our%20World%20in%20Data/Income%20per%20capita%20-%20Our%20World%20in%20Data.csv", name: "GDP Per Capita", task: "regression", desc: "Our World in Data - 18K rows" },
+                        { url: "https://raw.githubusercontent.com/owid/owid-datasets/master/datasets/Life%20expectancy%20-%20Our%20World%20in%20Data/Life%20expectancy%20-%20Our%20World%20in%20Data.csv", name: "Life Expectancy", task: "regression", desc: "Our World in Data - 10K rows" },
+                        { url: "https://raw.githubusercontent.com/owid/owid-datasets/master/datasets/Child%20mortality%20-%20Our%20World%20in%20Data/Child%20mortality%20-%20Our%20World%20in%20Data.csv", name: "Child Mortality", task: "regression", desc: "Our World in Data - 7K rows" },
+                        { url: "https://raw.githubusercontent.com/owid/owid-datasets/master/datasets/Internet%20usage%20-%20Our%20World%20in%20Data/Internet%20usage%20-%20Our%20World%20in%20Data.csv", name: "Internet Usage", task: "regression", desc: "Our World in Data - 4K rows" },
+                        { url: "https://raw.githubusercontent.com/owid/owid-datasets/master/datasets/Human%20Development%20Index%20-%20Our%20World%20in%20Data/Human%20Development%20Index%20-%20Our%20World%20in%20Data.csv", name: "HDI", task: "regression", desc: "Our World in Data - 3K rows" },
+                        { url: "https://raw.githubusercontent.com/datasets/gdp/master/data/gdp.csv", name: "World GDP", task: "regression", desc: "datasets/gdp - 12K rows" },
+                        { url: "https://raw.githubusercontent.com/datasets/covid-19/main/data/countries-aggregated.csv", name: "COVID-19 Global", task: "regression", desc: "datasets - 23K rows" },
+                        { url: "https://raw.githubusercontent.com/datasets/unemployment/master/data/unemployment.csv", name: "US Unemployment Rate", task: "regression", desc: "datasets - 10K rows" },
+                        { url: "https://raw.githubusercontent.com/datasets/population/master/data/population.csv", name: "World Population", task: "regression", desc: "datasets - 13K rows" },
+                        { url: "https://raw.githubusercontent.com/datasets/co2-fossil-by-country/master/data/fossil-fuel-co2-emissions-by-country.csv", name: "Fossil CO2", task: "regression", desc: "datasets - 20K rows" },
+                        { url: "https://raw.githubusercontent.com/fivethirtyeight/data/master/airline-safety/airline-safety.csv", name: "Airline Safety", task: "classification", desc: "FiveThirtyEight - 56 rows" },
+                        { url: "https://raw.githubusercontent.com/fivethirtyeight/data/master/beer-data/beer-ratings.csv", name: "Beer Ratings", task: "regression", desc: "FiveThirtyEight - 150K rows" },
+                        { url: "https://raw.githubusercontent.com/fivethirtyeight/data/master/bad-drivers/bad-drivers.csv", name: "Bad Drivers", task: "regression", desc: "FiveThirtyEight - 51 rows" },
+                        { url: "https://raw.githubusercontent.com/fivethirtyeight/data/master/golf/golf.csv", name: "Golf Majors", task: "classification", desc: "FiveThirtyEight - 3K rows" },
+                        { url: "https://raw.githubusercontent.com/fivethirtyeight/data/master/nfl-elo/nfl_games.csv", name: "NFL Games", task: "classification", desc: "FiveThirtyEight - 18K rows" },
+                        { url: "https://raw.githubusercontent.com/CSSEGISandData/COVID-19/master/csse_covid_19_data/csse_covid_19_time_series/time_series_covid19_confirmed_global.csv", name: "COVID-19 Time Series", task: "regression", desc: "JHU CSSE - daily confirmed" },
+                        { url: "https://raw.githubusercontent.com/CSSEGISandData/COVID-19/master/csse_covid_19_data/csse_covid_19_time_series/time_series_covid19_deaths_global.csv", name: "COVID-19 Deaths", task: "regression", desc: "JHU CSSE - daily deaths" },
+                        { url: "https://raw.githubusercontent.com/datasets-br/covid-19/main/data/cases-brazil-states.csv", name: "COVID-19 Brazil", task: "regression", desc: "Brazil states daily" },
+                      ].map((ds) => (
+                        <button
+                          key={ds.url}
+                          onClick={() => setUrl(ds.url)}
+                          className={`flex items-center justify-between p-2 rounded-lg border text-left transition-colors ${
+                            url === ds.url
+                              ? "border-accent bg-accent/5"
+                              : "border-border hover:border-accent/30 hover:bg-surface-raised"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-medium truncate">{ds.name}</p>
+                            <p className="text-[10px] text-muted truncate">{ds.desc}</p>
+                          </div>
+                          <span className="shrink-0 text-[10px] text-muted bg-surface-raised px-1.5 py-0.5 rounded border border-border ml-2 font-mono">
+                            {ds.task}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
 
