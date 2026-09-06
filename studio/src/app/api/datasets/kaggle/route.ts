@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
   const script = join(ROOT_DIR, "scripts", "kaggle_import.py");
 
   return new Promise<NextResponse>((resolve) => {
-    const proc = spawn(python, [script], {
+    const proc = spawn(/* turbopackIgnore: true */ python, [script], {
       cwd: ROOT_DIR,
       env: { ...process.env, PYTHONUNBUFFERED: "1" },
     });
@@ -83,10 +83,26 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      // Also check for error JSON without TAM_RESULT prefix
+      const lines = stdout.trim().split("\n");
+      for (const line of lines.reverse()) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith("{")) {
+          try {
+            const parsed = JSON.parse(trimmed);
+            if (parsed.error) {
+              return resolve(NextResponse.json({ error: parsed.error }, { status: 500 }));
+            }
+          } catch {
+            // not JSON, continue
+          }
+        }
+      }
+
       resolve(
         NextResponse.json(
           {
-            error: `Kaggle import failed (exit ${code}). ${stderr.trim() || ""}`,
+            error: `Kaggle import failed (exit ${code}). ${stderr.trim() || stdout.trim() || ""}`,
           },
           { status: 500 }
         )

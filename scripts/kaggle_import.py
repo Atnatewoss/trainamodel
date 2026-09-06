@@ -8,23 +8,29 @@ Saves to ~/.tam/datasets/<name>/ and emits TAM_RESULT <json> on stdout.
 """
 
 import json
-import os
 import sys
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
 TAM_DIR = Path.home() / ".tam" / "datasets"
 
 
+def error(msg: str) -> None:
+    """Print an error JSON to stdout so the API can parse it."""
+    print(json.dumps({"error": msg}))
+
+
 def main() -> int:
-    cfg = json.load(sys.stdin)
+    try:
+        cfg = json.load(sys.stdin)
+    except json.JSONDecodeError as e:
+        error(f"Invalid JSON input: {e}")
+        return 1
+
     identifier = cfg.get("identifier", "").strip()
 
     if "/" not in identifier:
-        print(json.dumps({"error": "Invalid identifier. Expected format: username/dataset-name"}))
+        error("Invalid identifier. Expected format: username/dataset-name")
         return 1
 
     owner, dataset_name = identifier.split("/", 1)
@@ -34,14 +40,14 @@ def main() -> int:
     try:
         from kaggle.api.kaggle_api_extended import KaggleApi
     except ImportError:
-        print(json.dumps({"error": "kaggle package not installed. Run: pip install kaggle"}))
+        error("kaggle package not installed. Run: pip install kaggle")
         return 1
 
     api = KaggleApi()
     try:
         api.authenticate()
     except Exception as e:
-        print(json.dumps({"error": f"Kaggle authentication failed: {e}. Make sure ~/.kaggle/kaggle.json exists."}))
+        error(f"Kaggle authentication failed: {e}. Make sure ~/.kaggle/kaggle.json exists.")
         return 1
 
     download_dir.mkdir(parents=True, exist_ok=True)
@@ -54,14 +60,18 @@ def main() -> int:
             quiet=True,
         )
     except Exception as e:
-        print(json.dumps({"error": f"Failed to download dataset: {e}"}))
+        error(f"Failed to download dataset '{slug}': {e}")
         return 1
 
     # Extract any zip files
     for zf in download_dir.glob("*.zip"):
-        with zipfile.ZipFile(zf, "r") as z:
-            z.extractall(download_dir)
-        zf.unlink()
+        try:
+            with zipfile.ZipFile(zf, "r") as z:
+                z.extractall(download_dir)
+            zf.unlink()
+        except Exception as e:
+            error(f"Failed to extract {zf.name}: {e}")
+            return 1
 
     # Find the main data file
     data_files = list(download_dir.rglob("*.csv")) + \
@@ -70,7 +80,7 @@ def main() -> int:
                  list(download_dir.rglob("*.parquet"))
 
     if not data_files:
-        print(json.dumps({"error": "No supported data files found in the downloaded dataset."}))
+        error("No supported data files found in the downloaded dataset.")
         return 1
 
     main_file = data_files[0]

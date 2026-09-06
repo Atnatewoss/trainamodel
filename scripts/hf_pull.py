@@ -8,29 +8,34 @@ Saves to ~/.tam/models/hf_<model_name>/ and emits TAM_RESULT <json> on stdout.
 """
 
 import json
-import os
-import shutil
 import sys
 from pathlib import Path
-
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
 
 TAM_DIR = Path.home() / ".tam" / "models"
 
 
+def error(msg: str) -> None:
+    """Print an error JSON to stdout so the API can parse it."""
+    print(json.dumps({"error": msg}))
+
+
 def main() -> int:
-    cfg = json.load(sys.stdin)
+    try:
+        cfg = json.load(sys.stdin)
+    except json.JSONDecodeError as e:
+        error(f"Invalid JSON input: {e}")
+        return 1
+
     model_id = cfg.get("model_id", "").strip()
 
     if not model_id:
-        print(json.dumps({"error": "model_id is required"}))
+        error("model_id is required")
         return 1
 
     try:
         from huggingface_hub import snapshot_download, model_info
     except ImportError:
-        print(json.dumps({"error": "huggingface_hub not installed. Run: pip install huggingface_hub"}))
+        error("huggingface_hub not installed. Run: pip install huggingface_hub")
         return 1
 
     # Create a safe directory name
@@ -41,7 +46,7 @@ def main() -> int:
     try:
         info = model_info(model_id)
     except Exception as e:
-        print(json.dumps({"error": f"Could not find model '{model_id}': {e}"}))
+        error(f"Could not find model '{model_id}': {e}")
         return 1
 
     try:
@@ -51,7 +56,7 @@ def main() -> int:
             ignore_patterns=["*.md", "*.txt", "*.log", ".git/*"],
         )
     except Exception as e:
-        print(json.dumps({"error": f"Failed to download model: {e}"}))
+        error(f"Failed to download model: {e}")
         return 1
 
     # Calculate total size
