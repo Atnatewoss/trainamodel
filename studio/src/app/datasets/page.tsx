@@ -144,35 +144,36 @@ export default function DatasetsPage() {
     setUrlLoading(true);
     setUrlError(null);
     try {
-      const res = await fetch(datasetUrl, { method: "HEAD" });
-      if (!res.ok) {
-        setUrlError(`Could not reach URL (${res.status}). Check the link.`);
+      const res = await fetch("/api/datasets/url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: datasetUrl }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setUrlError(data.error || "Download failed");
         return;
       }
-      const contentLength = res.headers.get("content-length");
-      const contentType = res.headers.get("content-type") || "";
-      const fileName = datasetUrl.split("/").pop()?.split("?")[0] || "dataset";
-      const name = fileName.replace(/\.[^.]+$/, "").replace(/[_-]/g, " ");
-      const sizeBytes = contentLength ? parseInt(contentLength, 10) : null;
+      const ds = data.dataset;
       const newDataset: DatasetInfo = {
-        id: `url_${Date.now()}`,
-        name,
-        filename: fileName,
-        rows: null,
+        id: ds.id,
+        name: ds.name,
+        filename: ds.filename,
+        rows: ds.num_rows,
         type: "loaded",
         task: null,
-        size: sizeBytes
-          ? sizeBytes < 1024 * 1024
-            ? `${(sizeBytes / 1024).toFixed(1)} KB`
-            : `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`
+        size: ds.size_bytes
+          ? ds.size_bytes < 1024 * 1024
+            ? `${(ds.size_bytes / 1024).toFixed(1)} KB`
+            : `${(ds.size_bytes / (1024 * 1024)).toFixed(1)} MB`
           : "?",
-        columns: [],
+        columns: ds.columns || [],
       };
       setLoaded((prev) => [...prev, newDataset]);
       setUrl("");
       setUploadModalOpen(false);
     } catch {
-      setUrlError("Network error. Could not reach the URL.");
+      setUrlError("Network error. Is the server running?");
     } finally {
       setUrlLoading(false);
     }

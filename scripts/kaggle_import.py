@@ -108,6 +108,21 @@ def main() -> int:
         except Exception:
             pass
 
+    # Create metadata.json so the datasets API can find this
+    import datetime
+    metadata = {
+        "id": dataset_name,
+        "name": dataset_name,
+        "source_path": str(main_file),
+        "num_rows": num_rows,
+        "task_type": None,
+        "size_bytes": file_size,
+        "columns": [{"name": c} for c in columns],
+        "created_at": datetime.datetime.now().isoformat(),
+    }
+    meta_path = download_dir / "metadata.json"
+    meta_path.write_text(json.dumps(metadata, indent=2))
+
     result = {
         "name": dataset_name,
         "identifier": slug,
