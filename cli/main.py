@@ -1,4 +1,4 @@
-"""TAM CLI - Developer interface for trainamodel."""
+"""TAM CLI — Developer interface for trainamodel."""
 
 import sys
 import subprocess
@@ -25,9 +25,9 @@ def main():
         cmd_datasets()
     elif command == "models":
         cmd_models()
-    elif command == "--help" or command == "-h":
+    elif command in ("--help", "-h"):
         print_usage()
-    elif command == "--version" or command == "-v":
+    elif command in ("--version", "-v"):
         print("tam 0.1.0")
     else:
         print(f"Unknown command: {command}")
@@ -68,24 +68,28 @@ def cmd_train():
 
     args, _ = parser.parse_known_args(sys.argv[2:])
 
-    from src.dataset import Dataset
-    from src.trainer import Trainer
+    from src.services import TrainingService
 
     print(f"Loading dataset from {args.data}...")
-    dataset = Dataset(args.data, target_column=args.target)
-    dataset.load()
+    svc = TrainingService()
 
-    print(f"Training {args.task or 'auto-detected'} model...")
-    trainer = Trainer(
-        dataset=dataset,
+    source = args.data
+    # If it looks like an ID (no path separator, no extension), resolve from datasets
+    p = Path(args.data)
+    if not p.exists() and "/" not in args.data and "." not in args.data:
+        source = svc._resolve_dataset_source(args.data)
+
+    result = svc.start(
+        dataset_id=args.data,
+        source=source,
+        task=args.task,
         epochs=args.epochs,
         batch_size=args.batch_size,
         lr=args.lr,
         optimizer=args.optimizer,
         device=args.device,
-        task=args.task,
+        target=args.target,
     )
-    result = trainer.train()
 
     print(f"\nTraining complete!")
     print(f"Model saved to: {result.get('model_dir', '~/.tam/models/')}")
@@ -102,11 +106,23 @@ def cmd_client():
 
     args, _ = parser.parse_known_args(sys.argv[2:])
 
-    from src.client.generator import generate_python_client, generate_typescript_client
+    from src.services import ModelService
 
-    model_dir = args.model
-    if not Path(model_dir).is_absolute():
-        model_dir = str(Path.home() / ".tam" / "models" / model_dir)
+    model_svc = ModelService()
+
+    # Resolve model directory: if it looks like an ID, resolve via service
+    model_path = Path(args.model)
+    if not model_path.exists() and "/" not in args.model and "." not in args.model:
+        # It's an ID — get the source_path from metadata
+        meta = model_svc.get(args.model)
+        model_dir = Path(meta.get("source_path", "")).parent
+        if not model_dir.exists():
+            from src.common.config import MODELS_DIR
+            model_dir = MODELS_DIR / args.model
+    else:
+        model_dir = model_path
+
+    from src.client.generator import generate_python_client, generate_typescript_client
 
     if args.lang == "python":
         code = generate_python_client(model_dir, args.output)
@@ -193,44 +209,38 @@ def cmd_datasets():
 
     args, _ = parser.parse_known_args(sys.argv[2:])
 
-    if args.action == "list":
-        import json
-        tam_dir = Path.home() / ".tam" / "datasets"
-        if not tam_dir.exists():
-            print("No datasets found.")
-            return
+    from src.services import DatasetService
+    from src.services.dataset import DatasetNotFoundError
 
-        for d in tam_dir.iterdir():
-            if not d.is_dir():
-                continue
-            meta_path = d / "metadata.json"
-            if meta_path.exists():
-                meta = json.loads(meta_path.read_text())
-                print(f"  {meta.get('id', d.name):30s} {meta.get('name', 'Unknown'):30s} {meta.get('num_rows', '?')} rows")
+    svc = DatasetService()
 
-    elif args.action == "info":
-        if not args.dataset_id:
-            print("Error: dataset_id required")
-            return
-        import json
-        meta_path = Path.home() / ".tam" / "datasets" / args.dataset_id / "metadata.json"
-        if not meta_path.exists():
-            print(f"Dataset not found: {args.dataset_id}")
-            return
-        meta = json.loads(meta_path.read_text())
-        print(json.dumps(meta, indent=2))
+    try:
+        if args.action == "list":
+            datasets = svc.list()
+            if not datasets:
+                print("No datasets found.")
+                return
+            for ds in datasets:
+                print(f"  {ds['id']:30s} {ds['name']:30s} {ds.get('num_rows', '?')} rows")
 
-    elif args.action == "delete":
-        if not args.dataset_id:
-            print("Error: dataset_id required")
-            return
-        import shutil
-        dataset_dir = Path.home() / ".tam" / "datasets" / args.dataset_id
-        if not dataset_dir.exists():
-            print(f"Dataset not found: {args.dataset_id}")
-            return
-        shutil.rmtree(dataset_dir)
-        print(f"Deleted: {args.dataset_id}")
+        elif args.action == "info":
+            if not args.dataset_id:
+                print("Error: dataset_id required")
+                sys.exit(1)
+            import json
+            meta = svc.get(args.dataset_id)
+            print(json.dumps(meta, indent=2))
+
+        elif args.action == "delete":
+            if not args.dataset_id:
+                print("Error: dataset_id required")
+                sys.exit(1)
+            svc.delete(args.dataset_id)
+            print(f"Deleted: {args.dataset_id}")
+
+    except DatasetNotFoundError as e:
+        print(f"Error: {e}")
+        sys.exit(1)
 
 
 def cmd_models():
@@ -243,44 +253,38 @@ def cmd_models():
 
     args, _ = parser.parse_known_args(sys.argv[2:])
 
-    if args.action == "list":
-        import json
-        tam_dir = Path.home() / ".tam" / "models"
-        if not tam_dir.exists():
-            print("No models found.")
-            return
+    from src.services import ModelService
+    from src.services.model import ModelNotFoundError
 
-        for d in tam_dir.iterdir():
-            if not d.is_dir():
-                continue
-            meta_path = d / "metadata.json"
-            if meta_path.exists():
-                meta = json.loads(meta_path.read_text())
-                print(f"  {d.name:30s} {meta.get('task_type', '?'):15s} {meta.get('optimizer', '?')}")
+    svc = ModelService()
 
-    elif args.action == "info":
-        if not args.model_id:
-            print("Error: model_id required")
-            return
-        import json
-        meta_path = Path.home() / ".tam" / "models" / args.model_id / "metadata.json"
-        if not meta_path.exists():
-            print(f"Model not found: {args.model_id}")
-            return
-        meta = json.loads(meta_path.read_text())
-        print(json.dumps(meta, indent=2))
+    try:
+        if args.action == "list":
+            models = svc.list()
+            if not models:
+                print("No models found.")
+                return
+            for m in models:
+                print(f"  {m['id']:30s} {m.get('task_type', '?'):15s} {m.get('optimizer', '?')}")
 
-    elif args.action == "delete":
-        if not args.model_id:
-            print("Error: model_id required")
-            return
-        import shutil
-        model_dir = Path.home() / ".tam" / "models" / args.model_id
-        if not model_dir.exists():
-            print(f"Model not found: {args.model_id}")
-            return
-        shutil.rmtree(model_dir)
-        print(f"Deleted: {args.model_id}")
+        elif args.action == "info":
+            if not args.model_id:
+                print("Error: model_id required")
+                sys.exit(1)
+            import json
+            meta = svc.get(args.model_id)
+            print(json.dumps(meta, indent=2))
+
+        elif args.action == "delete":
+            if not args.model_id:
+                print("Error: model_id required")
+                sys.exit(1)
+            svc.delete(args.model_id)
+            print(f"Deleted: {args.model_id}")
+
+    except ModelNotFoundError as e:
+        print(f"Error: {e}")
+        sys.exit(1)
 
 
 if __name__ == "__main__":
