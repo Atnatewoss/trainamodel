@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   Upload,
@@ -63,6 +63,9 @@ export default function DatasetsPage() {
   const [kaggleError, setKaggleError] = useState<string | null>(null);
   const [urlLoading, setUrlLoading] = useState(false);
   const [urlError, setUrlError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -185,6 +188,46 @@ export default function DatasetsPage() {
     }
   }
 
+  async function handleFileUpload(file: File) {
+    setUploading(true);
+    setUploadError(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/datasets/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        setUploadError(data.error || "Upload failed");
+        return;
+      }
+      const ds = data.dataset;
+      const newDataset: DatasetInfo = {
+        id: ds.id,
+        name: ds.name,
+        filename: ds.filename,
+        rows: ds.num_rows,
+        type: "loaded",
+        task: null,
+        size: ds.size_bytes
+          ? ds.size_bytes < 1024 * 1024
+            ? `${(ds.size_bytes / 1024).toFixed(1)} KB`
+            : `${(ds.size_bytes / (1024 * 1024)).toFixed(1)} MB`
+          : "?",
+        columns: ds.columns || [],
+      };
+      setLoaded((prev) => [...prev, newDataset]);
+      setAddMethod(null);
+      toast(`Loaded "${ds.name}" from file`, "success");
+    } catch {
+      setUploadError("Upload failed. Is the server running?");
+    } finally {
+      setUploading(false);
+    }
+  }
+
   const allDatasets = useMemo(() => [
     ...loaded.map((d) => ({ ...d, type: "loaded" as const })),
     ...samples,
@@ -303,30 +346,53 @@ export default function DatasetsPage() {
 
           {/* Upload method */}
           {addMethod === "upload" && (
-            <div
-              className={`border border-dashed rounded-lg p-8 text-center transition-colors cursor-pointer ${
-                dragging
-                  ? "border-accent bg-accent/5"
-                  : "border-border hover:border-accent/40 bg-surface-raised"
-              }`}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragging(true);
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragging(false);
-              }}
-            >
-              <Upload className="w-8 h-8 text-muted mx-auto mb-3" />
-              <p className="text-sm text-muted">
-                Drop files here or{" "}
-                <span className="text-accent font-medium">browse</span>
-              </p>
-              <p className="text-xs text-muted mt-1">
-                CSV, JSON, Parquet, images, audio, ZIP
-              </p>
+            <div className="space-y-3">
+              <input
+                ref={fileInputRef}
+                type="file"
+                className="hidden"
+                accept=".csv,.json,.jsonl,.parquet,.xlsx,.tsv,.png,.jpg,.jpeg,.webp,.gif,.wav,.mp3,.flac,.ogg,.zip,.tar,.gz,.tgz,.txt"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleFileUpload(file);
+                  if (fileInputRef.current) fileInputRef.current.value = "";
+                }}
+              />
+              <div
+                className={`border border-dashed rounded-lg p-8 text-center transition-colors cursor-pointer ${
+                  dragging
+                    ? "border-accent bg-accent/5"
+                    : "border-border hover:border-accent/40 bg-surface-raised"
+                }`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragging(false);
+                  const file = e.dataTransfer.files?.[0];
+                  if (file) handleFileUpload(file);
+                }}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {uploading ? (
+                  <Spinner className="w-8 h-8 text-accent mx-auto mb-3 animate-spin" />
+                ) : (
+                  <Upload className="w-8 h-8 text-muted mx-auto mb-3" />
+                )}
+                <p className="text-sm text-muted">
+                  {uploading ? "Uploading..." : "Drop files here or "}
+                  {!uploading && <span className="text-accent font-medium">browse</span>}
+                </p>
+                <p className="text-xs text-muted mt-1">
+                  CSV, JSON, Parquet, images, audio, ZIP
+                </p>
+              </div>
+              {uploadError && (
+                <p className="text-xs text-danger">{uploadError}</p>
+              )}
             </div>
           )}
 
