@@ -81,17 +81,16 @@ export default function TrainingPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/datasets")
-      .then((r) => r.json())
-      .then((data) => {
+    import("@/lib/api").then(({ datasets }) =>
+      datasets.list().then((data: any) => {
         if (cancelled) return;
-        setSamples(data.samples || []);
-        setLoaded(data.loaded || []);
+        setSamples(data.datasets || []);
+        setLoaded(data.datasets || []);
         setSelected((prev) =>
-          prev ? prev : data.samples?.[0] || data.loaded?.[0] || null
+          prev ? prev : data.datasets?.[0] || null
         );
       })
-      .catch(() => {});
+    ).catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -142,30 +141,21 @@ export default function TrainingPage() {
     };
 
     try {
-      const res = await fetch("/api/train", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          source: selected.filename,
-          type: selected.type,
-          name: selected.name,
-          task,
-          epochs,
-          batch_size: batchSize,
-          lr,
-          optimizer,
-          optimizer_kwargs: optimizerKwargs(),
-          val_split: valSplit,
-          test_split: testSplit,
-          device,
-        }),
+      const { training } = await import("@/lib/api");
+      const data = await training.start({
+        dataset_id: selected.id,
+        source: selected.filename,
+        name: selected.name,
+        task,
+        epochs,
+        batch_size: batchSize,
+        lr,
+        optimizer,
+        optimizer_kwargs: optimizerKwargs(),
+        val_split: valSplit,
+        test_split: testSplit,
+        device,
       });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Training failed");
-      }
 
       setAccumulated(data.logs || accumulated);
       const modelId = (data.summary?.model_path || "").split("/").pop() || "";
