@@ -1,7 +1,6 @@
 """Model routes."""
 
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -11,10 +10,12 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from src.services.model import ModelService, ModelNotFoundError
+
 router = APIRouter()
 log = structlog.get_logger()
 
-TAM_DIR = Path.home() / ".tam" / "models"
+svc = ModelService()
 
 
 class HuggingFaceImportRequest(BaseModel):
@@ -24,23 +25,7 @@ class HuggingFaceImportRequest(BaseModel):
 @router.get("")
 def list_models() -> dict:
     log.info("models_list_started")
-    models = []
-    if TAM_DIR.exists():
-        for d in TAM_DIR.iterdir():
-            if not d.is_dir():
-                continue
-            meta_path = d / "metadata.json"
-            if meta_path.exists():
-                meta = json.loads(meta_path.read_text())
-                models.append({
-                    "id": d.name,
-                    "name": meta.get("dataset_name", d.name),
-                    "task_type": meta.get("task_type"),
-                    "model_class": meta.get("model_class"),
-                    "optimizer": meta.get("optimizer"),
-                    "epochs": meta.get("epochs"),
-                    "created_at": meta.get("created_at"),
-                })
+    models = svc.list()
     log.info("models_list_completed", count=len(models))
     return {"models": models}
 
@@ -48,13 +33,11 @@ def list_models() -> dict:
 @router.get("/{model_id}")
 def get_model(model_id: str) -> dict:
     log.info("model_get_started", model_id=model_id)
-    model_dir = TAM_DIR / model_id
-    meta_path = model_dir / "metadata.json"
-    if not meta_path.exists():
+    try:
+        meta = svc.get(model_id)
+    except ModelNotFoundError:
         log.warning("model_not_found", model_id=model_id)
         raise HTTPException(status_code=404, detail="Model not found")
-
-    meta = json.loads(meta_path.read_text())
     log.info("model_get_completed", model_id=model_id, task_type=meta.get("task_type"))
     return {
         "id": model_id,
@@ -79,9 +62,9 @@ def get_model(model_id: str) -> dict:
 @router.get("/{model_id}/plot")
 def get_model_plot(model_id: str) -> FileResponse:
     log.info("model_plot_requested", model_id=model_id)
-    model_dir = TAM_DIR / model_id
-    plot_path = model_dir / "training_curves.png"
-    if not plot_path.exists():
+    try:
+        plot_path = svc.get_plot_path(model_id)
+    except ModelNotFoundError:
         raise HTTPException(status_code=404, detail="Plot not found")
     return FileResponse(str(plot_path), media_type="image/png")
 
@@ -89,21 +72,16 @@ def get_model_plot(model_id: str) -> FileResponse:
 @router.post("/{model_id}/predict")
 def predict(model_id: str, inputs: dict) -> dict:
     log.info("prediction_started", model_id=model_id)
-    from src.client.base import TAMModel
-
-    model_dir = TAM_DIR / model_id
-    if not model_dir.exists():
+    try:
+        result = svc.predict(model_id, inputs)
+    except ModelNotFoundError:
         log.warning("model_not_found", model_id=model_id)
         raise HTTPException(status_code=404, detail="Model not found")
-
-    try:
-        model = TAMModel.load(model_dir)
-        result = model.predict(inputs)
-        log.info("prediction_completed", model_id=model_id, result_keys=list(result.keys()))
-        return result
     except Exception as e:
         log.exception("prediction_failed", model_id=model_id, error=str(e))
         raise HTTPException(status_code=500, detail=str(e))
+    log.info("prediction_completed", model_id=model_id, result_keys=list(result.keys()))
+    return result
 
 
 @router.post("/hf")
@@ -149,10 +127,10 @@ def import_from_huggingface(req: HuggingFaceImportRequest) -> dict:
 @router.delete("/{model_id}")
 def delete_model(model_id: str) -> dict:
     log.info("model_delete_started", model_id=model_id)
-    model_dir = TAM_DIR / model_id
-    if not model_dir.exists():
+    try:
+        svc.delete(model_id)
+    except ModelNotFoundError:
         log.warning("model_not_found", model_id=model_id)
         raise HTTPException(status_code=404, detail="Model not found")
-    shutil.rmtree(model_dir)
     log.info("model_delete_completed", model_id=model_id)
     return {"deleted": model_id}

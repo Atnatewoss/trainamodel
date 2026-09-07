@@ -97,7 +97,7 @@ class Trainer:
 
         target = meta.target_column
         if not target:
-            str_cols = df.select_dtypes(include=["object"]).columns.tolist()
+            str_cols = df.select_dtypes(include=["object", "string"]).columns.tolist()
             if str_cols:
                 target = str_cols[-1]
             else:
@@ -260,7 +260,7 @@ class Trainer:
                 X_batch = X_batch.to(self.device)
                 y_batch = y_batch.to(self.device).squeeze()
 
-                output = self.model(X_batch)
+                output = self.model(X_batch).squeeze()
                 loss = self.criterion(output, y_batch)
 
                 if train:
