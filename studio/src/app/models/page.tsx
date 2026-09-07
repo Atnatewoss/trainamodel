@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Package,
   Terminal,
@@ -17,9 +18,12 @@ import {
   MagnifyingGlass,
   Download,
   X,
+  ArrowUpRight,
+  Play,
 } from "@phosphor-icons/react";
 import { formatDate } from "@/lib/dates";
 import { formatTask } from "@/lib/model";
+import { useToast } from "@/components/toast/provider";
 
 interface TrainedModel {
   id: string;
@@ -182,6 +186,7 @@ function ModelCard({ model, index }: { model: TrainedModel; index: number }) {
 }
 
 export default function ModelsPage() {
+  const { toast } = useToast();
   const [models, setModels] = useState<TrainedModel[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -279,6 +284,7 @@ export default function ModelsPage() {
       setModels((prev) => [newModel, ...prev]);
       setHfModelId("");
       setHfModalOpen(false);
+      toast(`Pulled "${m.model_id}" from Hugging Face`, "success");
     } catch {
       setHfError("Network error. Is the server running?");
     } finally {
@@ -382,9 +388,18 @@ export default function ModelsPage() {
             <Package className="w-10 h-10 text-muted mx-auto mb-3" />
             <p className="text-sm text-muted">
               {models.length === 0
-                ? "No models yet. Train a model to see it here."
+                ? "No models yet."
                 : "No models match your filters."}
             </p>
+            {models.length === 0 && (
+              <Link
+                href="/training"
+                className="inline-flex items-center gap-1.5 mt-3 text-xs font-medium text-accent hover:underline"
+              >
+                <Play weight="fill" className="w-3.5 h-3.5" />
+                Start training
+              </Link>
+            )}
           </div>
         ) : (
           <div className="p-4 flex flex-col gap-4">
@@ -439,7 +454,7 @@ export default function ModelsPage() {
               </button>
             </div>
             
-            <div className="p-4 space-y-4 bg-background">
+            <div className="p-4 space-y-4 bg-background max-h-[70vh] overflow-y-auto">
               <div className="space-y-3">
                 <label className="text-sm font-medium">Hugging Face Model ID</label>
                 <div className="flex gap-2">
@@ -470,8 +485,141 @@ export default function ModelsPage() {
                   <p className="text-xs text-danger">{hfError}</p>
                 )}
                 <p className="text-xs text-muted">
-                  The model will be downloaded and saved to ~/.tam/models/. Supports any public Hugging Face model.
+                  Download any public Hugging Face model to ~/.tam/models/.
                 </p>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-medium text-muted">Free Models (no API key)</p>
+                  <a
+                    href="https://huggingface.co/models?sort=downloads"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1 text-[11px] text-accent hover:underline"
+                  >
+                    Browse Hugging Face
+                    <ArrowUpRight className="w-3 h-3" />
+                  </a>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 max-h-56 overflow-y-auto pr-1">
+                  {[
+                    { id: "microsoft/DialoGPT-medium", name: "DialoGPT Medium", task: "conversational", desc: "Conversational AI, chat responses" },
+                    { id: "distilbert-base-uncased", name: "DistilBERT Uncased", task: "fill-mask", desc: "Fast NLP, embeddings, classification" },
+                    { id: "bert-base-uncased", name: "BERT Base Uncased", task: "fill-mask", desc: "General NLP, QA, classification" },
+                    { id: "gpt2", name: "GPT-2", task: "text-generation", desc: "Classic text generation baseline" },
+                    { id: "facebook/bart-large-mnli", name: "BART Large MNLI", task: "zero-shot-classification", desc: "Zero-shot text classification" },
+                    { id: "sentence-transformers/all-MiniLM-L6-v2", name: "MiniLM L6 v2", task: "sentence-similarity", desc: "Fast sentence embeddings" },
+                    { id: "google/vit-base-patch16-224", name: "ViT Base (ImageNet)", task: "image-classification", desc: "Vision Transformer, 224px" },
+                    { id: "xlm-roberta-base", name: "XLM-RoBERTa Base", task: "fill-mask", desc: "Multilingual NLP (100+ languages)" },
+                    { id: "t5-small", name: "T5 Small", task: "text2text-generation", desc: "Text-to-text, translation, summarization" },
+                    { id: "rinna/japanese-gpt2-medium", name: "GPT-2 Medium (JP)", task: "text-generation", desc: "Japanese text generation" },
+                  ].map((m) => (
+                    <button
+                      key={m.id}
+                      onClick={() => { setHfModelId(m.id); setHfError(null); }}
+                      className={`flex items-center justify-between p-2 rounded-lg border text-left transition-colors ${
+                        hfModelId === m.id
+                          ? "border-accent bg-accent/5"
+                          : "border-border hover:border-accent/30 hover:bg-surface-raised"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium truncate">{m.name}</p>
+                        <p className="text-[10px] text-muted truncate">{m.desc}</p>
+                      </div>
+                      <span className="shrink-0 text-[10px] text-muted bg-surface-raised px-1.5 py-0.5 rounded border border-border ml-2 font-mono">
+                        {m.task}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-medium text-muted">Synthetic / Training-Ready</p>
+                  <a
+                    href="https://huggingface.co/models?pipeline_tag=text-classification&sort=downloads"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1 text-[11px] text-accent hover:underline"
+                  >
+                    Browse more
+                    <ArrowUpRight className="w-3 h-3" />
+                  </a>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 max-h-56 overflow-y-auto pr-1">
+                  {[
+                    { id: "cardiffnlp/twitter-roberta-base-sentiment-latest", name: "Twitter RoBERTa Sentiment", task: "text-classification", desc: "Sentiment analysis on tweets" },
+                    { id: "nlptown/bert-base-multilingual-uncased-sentiment", name: "Multilingual Sentiment", task: "text-classification", desc: "5-star multilingual review sentiment" },
+                    { id: "finiteautomata/bertweet-base-sentiment-analysis", name: "BERTweet Sentiment", task: "text-classification", desc: "Tweet sentiment analysis" },
+                    { id: "j-hartmann/sentiment-roberta-large-english", name: "RoBERTa Large Sentiment", task: "text-classification", desc: "3-class sentiment (pos/neu/neg)" },
+                    { id: "MLOps-Platform/distilbert-base-uncased-finetuned-sst-2-english", name: "DistilBERT SST-2", task: "text-classification", desc: "SST-2 fine-tuned sentiment" },
+                    { id: "textattack/roberta-base-ag-news", name: "RoBERTa AG News", task: "text-classification", desc: "4-class news topic classification" },
+                    { id: "MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7", name: "mDeBERTa NLI", task: "zero-shot-classification", desc: "Multilingual NLI zero-shot" },
+                    { id: "Maite89/finbert-tone-financial-sentiment", name: "FinBERT Tone", task: "text-classification", desc: "Financial news sentiment" },
+                    { id: "lakshyakh93/deberta_finetuned_polarity", name: "DeBERTa Polarity", task: "text-classification", desc: "Review polarity detection" },
+                    { id: "hadalay/text-classification-model", name: "Custom Text Classifier", task: "text-classification", desc: "General text classification" },
+                    { id: "facebook/bart-large-cnn", name: "BART Large CNN", task: "summarization", desc: "Text summarization model" },
+                    { id: "google/pegasus-xsum", name: "Pegasus XSum", task: "summarization", desc: "Extreme summarization" },
+                    { id: "t5-base", name: "T5 Base", task: "text2text-generation", desc: "Text-to-text, translation, QA" },
+                    { id: "Helsinki-NLP/opus-mt-en-fr", name: "OPUS EN-FR", task: "translation", desc: "English to French translation" },
+                    { id: "Helsinki-NLP/opus-mt-fr-en", name: "OPUS FR-EN", task: "translation", desc: "French to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-de", name: "OPUS EN-DE", task: "translation", desc: "English to German translation" },
+                    { id: "Helsinki-NLP/opus-mt-de-en", name: "OPUS DE-EN", task: "translation", desc: "German to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-es", name: "OPUS EN-ES", task: "translation", desc: "English to Spanish translation" },
+                    { id: "Helsinki-NLP/opus-mt-es-en", name: "OPUS ES-EN", task: "translation", desc: "Spanish to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-ja", name: "OPUS EN-JA", task: "translation", desc: "English to Japanese translation" },
+                    { id: "Helsinki-NLP/opus-mt-ja-en", name: "OPUS JA-EN", task: "translation", desc: "Japanese to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-zh", name: "OPUS EN-ZH", task: "translation", desc: "English to Chinese translation" },
+                    { id: "Helsinki-NLP/opus-mt-zh-en", name: "OPUS ZH-EN", task: "translation", desc: "Chinese to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-ko", name: "OPUS EN-KO", task: "translation", desc: "English to Korean translation" },
+                    { id: "Helsinki-NLP/opus-mt-ko-en", name: "OPUS KO-EN", task: "translation", desc: "Korean to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-pt", name: "OPUS EN-PT", task: "translation", desc: "English to Portuguese translation" },
+                    { id: "Helsinki-NLP/opus-mt-pt-en", name: "OPUS PT-EN", task: "translation", desc: "Portuguese to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-ar", name: "OPUS EN-AR", task: "translation", desc: "English to Arabic translation" },
+                    { id: "Helsinki-NLP/opus-mt-ar-en", name: "OPUS AR-EN", task: "translation", desc: "Arabic to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-ru", name: "OPUS EN-RU", task: "translation", desc: "English to Russian translation" },
+                    { id: "Helsinki-NLP/opus-mt-ru-en", name: "OPUS RU-EN", task: "translation", desc: "Russian to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-tr", name: "OPUS EN-TR", task: "translation", desc: "English to Turkish translation" },
+                    { id: "Helsinki-NLP/opus-mt-tr-en", name: "OPUS TR-EN", task: "translation", desc: "Turkish to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-hi", name: "OPUS EN-HI", task: "translation", desc: "English to Hindi translation" },
+                    { id: "Helsinki-NLP/opus-mt-hi-en", name: "OPUS HI-EN", task: "translation", desc: "Hindi to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-it", name: "OPUS EN-IT", task: "translation", desc: "English to Italian translation" },
+                    { id: "Helsinki-NLP/opus-mt-it-en", name: "OPUS IT-EN", task: "translation", desc: "Italian to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-nl", name: "OPUS EN-NL", task: "translation", desc: "English to Dutch translation" },
+                    { id: "Helsinki-NLP/opus-mt-nl-en", name: "OPUS NL-EN", task: "translation", desc: "Dutch to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-pl", name: "OPUS EN-PL", task: "translation", desc: "English to Polish translation" },
+                    { id: "Helsinki-NLP/opus-mt-pl-en", name: "OPUS PL-EN", task: "translation", desc: "Polish to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-sv", name: "OPUS EN-SV", task: "translation", desc: "English to Swedish translation" },
+                    { id: "Helsinki-NLP/opus-mt-sv-en", name: "OPUS SV-EN", task: "translation", desc: "Swedish to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-vi", name: "OPUS EN-VI", task: "translation", desc: "English to Vietnamese translation" },
+                    { id: "Helsinki-NLP/opus-mt-vi-en", name: "OPUS VI-EN", task: "translation", desc: "Vietnamese to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-th", name: "OPUS EN-TH", task: "translation", desc: "English to Thai translation" },
+                    { id: "Helsinki-NLP/opus-mt-th-en", name: "OPUS TH-EN", task: "translation", desc: "Thai to English translation" },
+                    { id: "Helsinki-NLP/opus-mt-en-id", name: "OPUS EN-ID", task: "translation", desc: "English to Indonesian translation" },
+                    { id: "Helsinki-NLP/opus-mt-id-en", name: "OPUS ID-EN", task: "translation", desc: "Indonesian to English translation" },
+                  ].map((m) => (
+                    <button
+                      key={m.id}
+                      onClick={() => { setHfModelId(m.id); setHfError(null); }}
+                      className={`flex items-center justify-between p-2 rounded-lg border text-left transition-colors ${
+                        hfModelId === m.id
+                          ? "border-accent bg-accent/5"
+                          : "border-border hover:border-accent/30 hover:bg-surface-raised"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium truncate">{m.name}</p>
+                        <p className="text-[10px] text-muted truncate">{m.desc}</p>
+                      </div>
+                      <span className="shrink-0 text-[10px] text-muted bg-surface-raised px-1.5 py-0.5 rounded border border-border ml-2 font-mono">
+                        {m.task}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
