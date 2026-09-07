@@ -1,12 +1,15 @@
 """Training routes."""
 
 import json
-import time
+import shutil
 from pathlib import Path
+
+import structlog
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 router = APIRouter()
+log = structlog.get_logger()
 
 TAM_DIR = Path.home() / ".tam" / "models"
 
@@ -25,6 +28,7 @@ class TrainRequest(BaseModel):
 
 @router.get("")
 def list_models() -> dict:
+    log.info("training_models_list_started")
     models = []
     if TAM_DIR.exists():
         for d in TAM_DIR.iterdir():
@@ -42,17 +46,21 @@ def list_models() -> dict:
                     "optimizer": meta.get("optimizer"),
                     "created_at": meta.get("created_at"),
                 })
+    log.info("training_models_list_completed", count=len(models))
     return {"models": models}
 
 
 @router.get("/{model_id}")
 def get_model(model_id: str) -> dict:
+    log.info("training_model_get_started", model_id=model_id)
     model_dir = TAM_DIR / model_id
     meta_path = model_dir / "metadata.json"
     if not meta_path.exists():
+        log.warning("training_model_not_found", model_id=model_id)
         raise HTTPException(status_code=404, detail="Model not found")
 
     meta = json.loads(meta_path.read_text())
+    log.info("training_model_get_completed", model_id=model_id)
     return {
         "id": model_id,
         "name": meta.get("dataset_name", model_id),
@@ -73,9 +81,11 @@ def get_model(model_id: str) -> dict:
 
 @router.delete("/{model_id}")
 def delete_model(model_id: str) -> dict:
-    import shutil
+    log.info("training_model_delete_started", model_id=model_id)
     model_dir = TAM_DIR / model_id
     if not model_dir.exists():
+        log.warning("training_model_not_found", model_id=model_id)
         raise HTTPException(status_code=404, detail="Model not found")
     shutil.rmtree(model_dir)
+    log.info("training_model_delete_completed", model_id=model_id)
     return {"deleted": model_id}
