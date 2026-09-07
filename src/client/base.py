@@ -107,7 +107,7 @@ class TAMModel:
     def _validate_inputs(self, inputs: dict[str, Any]):
         """Validate that inputs contain required features."""
         target_col = self._metadata.get("target_column")
-        label_map = self._metadata.get("label_map", {})
+        label_map = self._metadata.get("label_map") or {}
 
         for col in inputs:
             if col == target_col:
@@ -117,7 +117,7 @@ class TAMModel:
 
     def _prepare_input_tensor(self, inputs: dict[str, Any]) -> torch.Tensor:
         """Convert input dict to tensor."""
-        label_map = self._metadata.get("label_map", {})
+        label_map = self._metadata.get("label_map") or {}
         target_col = self._metadata.get("target_column")
 
         features = []

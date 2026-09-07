@@ -15,6 +15,8 @@ def main():
 
     if command == "train":
         cmd_train()
+    elif command == "predict":
+        cmd_predict()
     elif command == "client":
         cmd_client()
     elif command == "studio":
@@ -43,6 +45,7 @@ Usage:
 
 Commands:
   train       Train a model on a dataset
+  predict     Run inference on a trained model
   client      Generate a client library
   studio      Start the Studio dashboard
   server      Start the API server
@@ -93,6 +96,100 @@ def cmd_train():
 
     print(f"\nTraining complete!")
     print(f"Model saved to: {result.get('model_dir', '~/.tam/models/')}")
+
+
+def cmd_predict():
+    """Run inference on a trained model."""
+    import argparse
+    import csv
+    import json
+    import sys
+
+    parser = argparse.ArgumentParser(description="Run inference on a trained model")
+    parser.add_argument("--model", required=True, help="Model ID (from 'tam models list')")
+    input_group = parser.add_mutually_exclusive_group(required=True)
+    input_group.add_argument("--input", help="Input as a JSON object string")
+    input_group.add_argument("--file", help="Path to a JSON array or CSV file for batch prediction")
+    parser.add_argument("--output", help="Write results to this file (default: stdout)")
+    parser.add_argument("--format", choices=["json", "table"], default="json", help="Output format")
+
+    args, _ = parser.parse_known_args(sys.argv[2:])
+
+    # --- input parsing (CLI concern) ---
+    if args.input is not None:
+        try:
+            inputs = json.loads(args.input)
+        except json.JSONDecodeError as exc:
+            print(f"Error: --input is not valid JSON: {exc}", file=sys.stderr)
+            sys.exit(1)
+        if not isinstance(inputs, dict):
+            print("Error: --input must be a JSON object, not an array", file=sys.stderr)
+            sys.exit(1)
+    else:
+        file_path = Path(args.file)
+        if not file_path.exists():
+            print(f"Error: file not found: {args.file}", file=sys.stderr)
+            sys.exit(1)
+        if file_path.suffix.lower() == ".csv":
+            with open(file_path, newline="") as fh:
+                inputs = list(csv.DictReader(fh))
+            # CSV values are all strings - coerce numeric-looking ones to float
+            coerced = []
+            for row in inputs:
+                coerced_row = {}
+                for k, v in row.items():
+                    try:
+                        coerced_row[k] = float(v)
+                    except (ValueError, TypeError):
+                        coerced_row[k] = v
+                coerced.append(coerced_row)
+            inputs = coerced
+        else:
+            try:
+                with open(file_path) as fh:
+                    inputs = json.load(fh)
+            except json.JSONDecodeError as exc:
+                print(f"Error: {args.file} is not valid JSON: {exc}", file=sys.stderr)
+                sys.exit(1)
+            if not isinstance(inputs, (dict, list)):
+                print("Error: JSON file must contain an object or array of objects", file=sys.stderr)
+                sys.exit(1)
+
+    # --- prediction (service concern) ---
+    from src.services import ModelService
+    from src.services.model import ModelNotFoundError
+
+    svc = ModelService()
+    try:
+        results = svc.predict(args.model, inputs)
+    except ModelNotFoundError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+    # --- output formatting (CLI concern) ---
+    if args.format == "table":
+        rows = results if isinstance(results, list) else [results]
+        if rows:
+            headers = list(rows[0].keys())
+            col_w = {h: max(len(h), max(len(str(r.get(h, ""))) for r in rows)) for h in headers}
+            header_line = "  ".join(h.ljust(col_w[h]) for h in headers)
+            sep_line = "  ".join("-" * col_w[h] for h in headers)
+            output_lines = [header_line, sep_line]
+            for row in rows:
+                output_lines.append("  ".join(str(row.get(h, "")).ljust(col_w[h]) for h in headers))
+            output_text = "\n".join(output_lines)
+        else:
+            output_text = "(no results)"
+    else:
+        output_text = json.dumps(results, indent=2)
+
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(output_text)
+        print(f"Results written to: {args.output}")
+    else:
+        print(output_text)
 
 
 def cmd_client():
