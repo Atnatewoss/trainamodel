@@ -1,19 +1,15 @@
 """Training routes."""
 
-import json
-import shutil
-import time
-from pathlib import Path
-
 import structlog
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from src.services.training import TrainingService, TrainingNotFoundError, DatasetNotFoundError
+
 router = APIRouter()
 log = structlog.get_logger()
 
-TAM_DIR = Path.home() / ".tam" / "models"
-DATASETS_DIR = Path.home() / ".tam" / "datasets"
+svc = TrainingService()
 
 
 class TrainRequest(BaseModel):
@@ -35,23 +31,7 @@ class TrainRequest(BaseModel):
 @router.get("")
 def list_models() -> dict:
     log.info("training_models_list_started")
-    models = []
-    if TAM_DIR.exists():
-        for d in TAM_DIR.iterdir():
-            if not d.is_dir():
-                continue
-            meta_path = d / "metadata.json"
-            if meta_path.exists():
-                meta = json.loads(meta_path.read_text())
-                models.append({
-                    "id": d.name,
-                    "name": meta.get("dataset_name", d.name),
-                    "task_type": meta.get("task_type"),
-                    "model_class": meta.get("model_class"),
-                    "epochs": meta.get("epochs"),
-                    "optimizer": meta.get("optimizer"),
-                    "created_at": meta.get("created_at"),
-                })
+    models = svc.list()
     log.info("training_models_list_completed", count=len(models))
     return {"models": models}
 
@@ -59,13 +39,11 @@ def list_models() -> dict:
 @router.get("/{model_id}")
 def get_model(model_id: str) -> dict:
     log.info("training_model_get_started", model_id=model_id)
-    model_dir = TAM_DIR / model_id
-    meta_path = model_dir / "metadata.json"
-    if not meta_path.exists():
+    try:
+        meta = svc.get(model_id)
+    except TrainingNotFoundError:
         log.warning("training_model_not_found", model_id=model_id)
         raise HTTPException(status_code=404, detail="Model not found")
-
-    meta = json.loads(meta_path.read_text())
     log.info("training_model_get_completed", model_id=model_id)
     return {
         "id": model_id,
@@ -90,25 +68,12 @@ def get_model(model_id: str) -> dict:
 def start_training(req: TrainRequest) -> dict:
     log.info("training_started", dataset_id=req.dataset_id, task=req.task, epochs=req.epochs)
 
-    from src.dataset import Dataset
-    from src.trainer import Trainer
-
-    # Find dataset source
-    source = req.source
-    if not source:
-        dataset_dir = DATASETS_DIR / req.dataset_id
-        meta_path = dataset_dir / "metadata.json"
-        if not meta_path.exists():
-            raise HTTPException(status_code=404, detail="Dataset not found")
-        meta = json.loads(meta_path.read_text())
-        source = meta.get("source_path", str(dataset_dir))
-
     try:
-        dataset = Dataset(source, name=req.name, target_column=req.target)
-        dataset.load()
-
-        trainer = Trainer(
-            dataset=dataset,
+        result = svc.start(
+            dataset_id=req.dataset_id,
+            source=req.source,
+            name=req.name,
+            task=req.task,
             epochs=req.epochs,
             batch_size=req.batch_size,
             lr=req.lr,
@@ -117,32 +82,29 @@ def start_training(req: TrainRequest) -> dict:
             val_split=req.val_split,
             test_split=req.test_split,
             device=req.device,
-            task=req.task,
+            target=req.target,
         )
-
-        start_time = time.time()
-        result = trainer.train()
-        duration = time.time() - start_time
-
-        log.info("training_completed", duration=duration, test_metrics=result.get("test"))
-        return {
-            "status": "done",
-            "summary": result,
-            "logs": result.get("logs", []),
-            "model_dir": str(TAM_DIR / result.get("model_id", "")),
-        }
+    except DatasetNotFoundError:
+        raise HTTPException(status_code=404, detail="Dataset not found")
     except Exception as e:
         log.exception("training_failed", error=str(e))
         raise HTTPException(status_code=500, detail=str(e))
+
+    log.info("training_completed", duration=result.get("duration"), test_metrics=result.get("summary", {}).get("test"))
+    return {
+        "status": result["status"],
+        "summary": result["summary"],
+        "model_dir": result["model_dir"],
+    }
 
 
 @router.delete("/{model_id}")
 def delete_model(model_id: str) -> dict:
     log.info("training_model_delete_started", model_id=model_id)
-    model_dir = TAM_DIR / model_id
-    if not model_dir.exists():
+    try:
+        svc.delete(model_id)
+    except TrainingNotFoundError:
         log.warning("training_model_not_found", model_id=model_id)
         raise HTTPException(status_code=404, detail="Model not found")
-    shutil.rmtree(model_dir)
     log.info("training_model_delete_completed", model_id=model_id)
     return {"deleted": model_id}
