@@ -262,8 +262,8 @@ export default function ModelDetailPage() {
     setDeleting(true);
     setDeleteError(null);
     try {
-      const res = await fetch(`/api/models/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Delete failed");
+      const { models } = await import("@/lib/api");
+      await models.delete(id as string);
       router.push("/models");
     } catch {
       setDeleteError("Failed to delete model.");
@@ -274,20 +274,23 @@ export default function ModelDetailPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/models/${id}`)
-      .then((r) => {
-        if (r.status === 404) throw new Error("not found");
-        return r.json();
-      })
-      .then((data) => {
-        if (!cancelled) setModel(data);
-      })
-      .catch(() => {
-        if (!cancelled) setNotFound(true);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    import("@/lib/api").then(({ models }) =>
+      models.get(id as string)
+        .then((data: any) => {
+          if (!cancelled) setModel(data);
+        })
+        .catch(() => {
+          if (!cancelled) setNotFound(true);
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        })
+    ).catch(() => {
+      if (!cancelled) {
+        setNotFound(true);
+        setLoading(false);
+      }
+    });
     return () => {
       cancelled = true;
     };

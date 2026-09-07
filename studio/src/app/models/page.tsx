@@ -200,12 +200,11 @@ export default function ModelsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/models")
-      .then((r) => r.json())
-      .then((data) => {
+    import("@/lib/api").then(({ models }) =>
+      models.list().then((data: any) => {
         if (!cancelled) setModels(data.models || []);
       })
-      .catch(() => {})
+    ).catch(() => {})
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -252,16 +251,8 @@ export default function ModelsPage() {
     setHfPulling(true);
     setHfError(null);
     try {
-      const res = await fetch("/api/models/hf", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model_id: modelId }),
-      });
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        setHfError(data.error || "Pull failed");
-        return;
-      }
+      const { models: modelsApi } = await import("@/lib/api");
+      const data = await modelsApi.importHuggingFace(modelId);
       const m = data.model;
       const newModel: TrainedModel = {
         id: `hf_${m.safe_name}`,
@@ -285,8 +276,8 @@ export default function ModelsPage() {
       setHfModelId("");
       setHfModalOpen(false);
       toast(`Pulled "${m.model_id}" from Hugging Face`, "success");
-    } catch {
-      setHfError("Network error. Is the server running?");
+    } catch (e: any) {
+      setHfError(e.message || "Pull failed");
     } finally {
       setHfPulling(false);
     }

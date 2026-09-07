@@ -76,14 +76,13 @@ export default function DatasetsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/datasets")
-      .then((r) => r.json())
-      .then((data) => {
+    import("@/lib/api").then(({ datasets }) =>
+      datasets.list().then((data: any) => {
         if (cancelled) return;
-        setSamples(data.samples || []);
-        setLoaded(data.loaded || []);
+        setSamples(data.datasets || []);
+        setLoaded(data.datasets || []);
       })
-      .catch(() => {});
+    ).catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -110,16 +109,8 @@ export default function DatasetsPage() {
     setKaggleImporting(true);
     setKaggleError(null);
     try {
-      const res = await fetch("/api/datasets/kaggle", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier }),
-      });
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        setKaggleError(data.error || "Import failed");
-        return;
-      }
+      const { datasets } = await import("@/lib/api");
+      const data = await datasets.importKaggle(identifier);
       const ds = data.dataset;
       const newDataset: DatasetInfo = {
         id: ds.name,
@@ -139,8 +130,8 @@ export default function DatasetsPage() {
       setUrl("");
       setAddMethod(null);
       toast(`Imported "${ds.name}" from Kaggle`, "success");
-    } catch {
-      setKaggleError("Network error. Is the server running?");
+    } catch (e: any) {
+      setKaggleError(e.message || "Import failed");
     } finally {
       setKaggleImporting(false);
     }
@@ -152,16 +143,8 @@ export default function DatasetsPage() {
     setUrlLoading(true);
     setUrlError(null);
     try {
-      const res = await fetch("/api/datasets/url", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: datasetUrl }),
-      });
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        setUrlError(data.error || "Download failed");
-        return;
-      }
+      const { datasets } = await import("@/lib/api");
+      const data = await datasets.importUrl(datasetUrl);
       const ds = data.dataset;
       const newDataset: DatasetInfo = {
         id: ds.id,
@@ -181,8 +164,8 @@ export default function DatasetsPage() {
       setUrl("");
       setAddMethod(null);
       toast(`Loaded "${ds.name}" from URL`, "success");
-    } catch {
-      setUrlError("Network error. Is the server running?");
+    } catch (e: any) {
+      setUrlError(e.message || "Download failed");
     } finally {
       setUrlLoading(false);
     }
@@ -192,17 +175,8 @@ export default function DatasetsPage() {
     setUploading(true);
     setUploadError(null);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const res = await fetch("/api/datasets/upload", {
-        method: "POST",
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        setUploadError(data.error || "Upload failed");
-        return;
-      }
+      const { datasets } = await import("@/lib/api");
+      const data = await datasets.upload(file);
       const ds = data.dataset;
       const newDataset: DatasetInfo = {
         id: ds.id,
@@ -221,8 +195,8 @@ export default function DatasetsPage() {
       setLoaded((prev) => [...prev, newDataset]);
       setAddMethod(null);
       toast(`Loaded "${ds.name}" from file`, "success");
-    } catch {
-      setUploadError("Upload failed. Is the server running?");
+    } catch (e: any) {
+      setUploadError(e.message || "Upload failed");
     } finally {
       setUploading(false);
     }

@@ -31,13 +31,12 @@ export default function OverviewPage() {
   const [loadingDataset, setLoadingDataset] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/datasets")
-      .then((r) => r.json())
-      .then((data) => {
-        setSamples(data.samples || []);
-        setLoaded(data.loaded || []);
+    import("@/lib/api").then(({ datasets }) =>
+      datasets.list().then((data: any) => {
+        setSamples(data.datasets || []);
+        setLoaded(data.datasets || []);
       })
-      .catch(() => {});
+    ).catch(() => {});
   }, []);
 
   const totalDatasets = samples.length + loaded.length;
