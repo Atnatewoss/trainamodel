@@ -7,6 +7,8 @@ Responsibilities:
   - Create models from metadata (get-or-create semantics)
 """
 
+from __future__ import annotations
+
 import json
 import shutil
 from pathlib import Path
@@ -58,8 +60,16 @@ class ModelService:
             raise ModelNotFoundError(f"Model not found: {model_id}")
         return json.loads(meta_path.read_text())
 
-    def predict(self, model_id: str, inputs: dict) -> dict:
+    def predict(self, model_id: str, inputs: dict | list[dict]) -> dict | list[dict]:
         """Run prediction on a trained model.
+
+        Args:
+            model_id: Model ID from ~/.tam/models/.
+            inputs: Single feature dict or list of feature dicts for batch prediction.
+
+        Returns:
+            Single result dict or list of result dicts, matching the structure
+            returned by TAMModel.predict().
 
         Raises ModelNotFoundError if model directory or metadata is missing.
         """

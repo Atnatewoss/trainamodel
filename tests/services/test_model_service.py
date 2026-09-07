@@ -108,3 +108,63 @@ class TestModelServiceCreate:
         svc.create("m1", {"name": "v1"})
         with pytest.raises(ModelMetadataConflictError):
             svc.create("m1", {"name": "v2"})
+
+
+# ---------------------------------------------------------------------------
+# Helpers for predict tests - train a tiny real model into a temp directory
+# ---------------------------------------------------------------------------
+
+def _train_tiny(tmp_path, csv_name: str, target: str) -> tuple:
+    """Train a 1-epoch model and return (model_id, models_dir)."""
+    from pathlib import Path as _Path
+    from src.dataset import Dataset
+    from src.trainer import Trainer
+    from src.common.config import MODELS_DIR
+
+    src = _Path(__file__).resolve().parent.parent.parent / "datasets" / csv_name
+    ds = Dataset(str(src), target_column=target).load()
+
+    # Train into the real MODELS_DIR so ModelService can find it
+    trainer = Trainer(ds, epochs=1, batch_size=32, device="cpu")
+    trainer.train()
+    return ds.metadata.id, MODELS_DIR
+
+
+class TestModelServicePredict:
+    def test_regression_single(self):
+        model_id, models_dir = _train_tiny(None, "houses.csv", "price")
+        svc = ModelService(base_dir=models_dir)
+        result = svc.predict(model_id, {
+            "sqft": 2000.0, "bedrooms": 3.0, "bathrooms": 2.0,
+            "age_years": 10.0, "garage": 1.0,
+        })
+        assert isinstance(result, dict)
+        assert "prediction" in result
+        assert isinstance(result["prediction"], float)
+
+    def test_classification_single(self):
+        model_id, models_dir = _train_tiny(None, "fruits.csv", "label")
+        svc = ModelService(base_dir=models_dir)
+        result = svc.predict(model_id, {"weight": 150.0, "size": 7.0, "sweetness": 8.0})
+        assert isinstance(result, dict)
+        assert "prediction" in result
+        assert "confidence" in result
+        assert 0.0 <= result["confidence"] <= 1.0
+
+    def test_batch_prediction(self):
+        model_id, models_dir = _train_tiny(None, "houses.csv", "price")
+        svc = ModelService(base_dir=models_dir)
+        inputs = [
+            {"sqft": 1500.0, "bedrooms": 2.0, "bathrooms": 1.0, "age_years": 20.0, "garage": 0.0},
+            {"sqft": 3000.0, "bedrooms": 4.0, "bathrooms": 3.0, "age_years": 5.0, "garage": 2.0},
+        ]
+        results = svc.predict(model_id, inputs)
+        assert isinstance(results, list)
+        assert len(results) == 2
+        for r in results:
+            assert "prediction" in r
+
+    def test_unknown_model_raises(self):
+        svc = ModelService()
+        with pytest.raises(ModelNotFoundError):
+            svc.predict("nonexistent-model-id-xyz", {"x": 1.0})
