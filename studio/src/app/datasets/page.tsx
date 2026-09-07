@@ -442,7 +442,6 @@ export default function DatasetsPage() {
                     { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/daily-temperatures.csv", name: "Daily Temps (NY)", task: "regression", desc: "brownlee - 3650 rows" },
                     { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/yearly-sunspots.csv", name: "Yearly Sunspots", task: "regression", desc: "brownlee - 309 rows" },
                     { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/births.csv", name: "US Births", task: "regression", desc: "brownlee - 400K rows" },
-                    { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/daily-min-temperatures.csv", name: "Min Temperatures", task: "regression", desc: "brownlee - 3650 rows, time series" },
                     { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/shampoo.csv", name: "Shampoo Sales", task: "regression", desc: "brownlee - 36 rows, time series" },
                     { url: "https://raw.githubusercontent.com/jbrownlee/Datasets/master/solar.csv", name: "Solar Radiation", task: "regression", desc: "brownlee - 118K rows" },
                     // vega
