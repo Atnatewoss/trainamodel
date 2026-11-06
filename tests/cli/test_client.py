@@ -1,8 +1,11 @@
 import importlib
 from pathlib import Path
 
+import torch
+
 cli_main = importlib.import_module("cli.main")
 from src.common.config import MODELS_DIR
+from src.client.base import TAMModel
 
 
 def test_client_resolves_model_id_to_model_directory(monkeypatch, tmp_path):
@@ -57,3 +60,16 @@ def test_python_client_has_no_unrendered_template_syntax(monkeypatch, tmp_path):
     assert "{%" not in code
     assert '"feature_3": 3.0' in code
     compile(code, str(output), "exec")
+
+
+def test_client_decodes_flat_target_label_map():
+    client = TAMModel("unused")
+    client._metadata = {
+        "task_type": "classification",
+        "target_column": "fruit",
+        "label_map": {"apple": 0, "banana": 1},
+    }
+
+    result = client._process_output(torch.tensor([[0.1, 0.9]]))
+
+    assert result["prediction"] == "banana"
