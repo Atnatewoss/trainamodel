@@ -41,9 +41,9 @@ class TabularLoader(BaseLoader):
             raise ValueError(f"Unsupported tabular format: {ext}")
 
     def _load_csv(self, path: Path) -> dict:
-        import pandas as pd
+        import polars as pl
 
-        df = pd.read_csv(path)
+        df = self._polars_to_pandas(pl.read_csv(path, separator="\t" if path.suffix.lower() == ".tsv" else ","))
         return self._dataframe_to_dict(df, str(path))
 
     def _load_json(self, path: Path) -> dict:
@@ -67,22 +67,15 @@ class TabularLoader(BaseLoader):
         return self._dataframe_to_dict(df, str(path))
 
     def _load_jsonl(self, path: Path) -> dict:
-        import pandas as pd
+        import polars as pl
 
-        records = []
-        with open(path) as f:
-            for line in f:
-                line = line.strip()
-                if line:
-                    records.append(json.loads(line))
-
-        df = pd.DataFrame(records)
+        df = self._polars_to_pandas(pl.read_ndjson(path))
         return self._dataframe_to_dict(df, str(path))
 
     def _load_parquet(self, path: Path) -> dict:
-        import pandas as pd
+        import polars as pl
 
-        df = pd.read_parquet(path)
+        df = self._polars_to_pandas(pl.read_parquet(path))
         return self._dataframe_to_dict(df, str(path))
 
     def _load_excel(self, path: Path) -> dict:
@@ -101,6 +94,13 @@ class TabularLoader(BaseLoader):
             return self._load_json(json_files[0])
 
         raise ValueError(f"No tabular files found in {dir_path}")
+
+    @staticmethod
+    def _polars_to_pandas(frame):
+        """Convert a Polars frame without requiring the optional PyArrow bridge."""
+        import pandas as pd
+
+        return pd.DataFrame(frame.to_dicts())
 
     def _dataframe_to_dict(self, df, source_path: str) -> dict:
         columns = []
