@@ -205,17 +205,16 @@ def cmd_client():
 
     from src.services import ModelService
 
-    model_svc = ModelService()
-
     # Resolve model directory: if it looks like an ID, resolve via service
     model_path = Path(args.model)
     if not model_path.exists() and "/" not in args.model and "." not in args.model:
-        # It's an ID — get the source_path from metadata
-        meta = model_svc.get(args.model)
-        model_dir = Path(meta.get("source_path", "")).parent
+        # Model metadata stores the dataset source, not the model directory.
+        # A model ID always resolves inside tam's local model storage.
+        from src.common.config import MODELS_DIR
+
+        model_dir = MODELS_DIR / args.model
         if not model_dir.exists():
-            from src.common.config import MODELS_DIR
-            model_dir = MODELS_DIR / args.model
+            ModelService().get(args.model)
     else:
         model_dir = model_path
 

@@ -142,7 +142,15 @@ class TAMModel:
 
             label_map = self._metadata.get("label_map", {})
             target_col = self._metadata.get("target_column", "label")
-            idx_to_label = {v: k for k, v in label_map.get(target_col, {}).items()}
+            # Older tabular metadata stores target labels as a flat mapping,
+            # while categorical feature encodings are nested by column.
+            if label_map and all(isinstance(value, int) for value in label_map.values()):
+                idx_to_label = {value: key for key, value in label_map.items()}
+            else:
+                idx_to_label = {
+                    value: key
+                    for key, value in label_map.get(target_col, {}).items()
+                }
             pred_label = idx_to_label.get(pred_idx, str(pred_idx))
 
             return {"prediction": pred_label, "confidence": round(confidence, 4)}

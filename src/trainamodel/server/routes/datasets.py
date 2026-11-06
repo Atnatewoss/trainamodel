@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from src.services.dataset import DatasetService, DatasetNotFoundError
 from src.services.dataset_query import DatasetQueryError, query_dataset
+from src.dataset.loaders.url import URLLoader
 
 router = APIRouter()
 log = structlog.get_logger()
@@ -21,7 +22,7 @@ ALLOWED_EXTENSIONS = {
     ".csv", ".json", ".jsonl", ".parquet", ".xlsx", ".tsv",
     ".png", ".jpg", ".jpeg", ".webp", ".gif",
     ".wav", ".mp3", ".flac", ".ogg",
-    ".zip", ".tar", ".gz", ".tgz",
+    ".zip", ".tar", ".gz", ".bz2", ".tgz",
     ".txt",
 }
 
@@ -133,22 +134,21 @@ async def upload_dataset(file: UploadFile = File(...)) -> dict:
 async def import_from_url(req: UrlImportRequest) -> dict:
     log.info("dataset_url_import_started", url=req.url)
 
-    import urllib.request
-
     try:
-        parsed = __import__("urllib.parse", fromlist=["urlparse"]).urlparse(req.url)
-        filename = parsed.path.split("/")[-1] or "dataset"
-        if "." not in filename:
-            filename += ".csv"
+        downloaded = URLLoader(max_size_bytes=MAX_FILE_SIZE).load(req.url)
+        file_path = Path(downloaded["local_path"])
+        filename = file_path.name
+        ext = file_path.suffix.lower()
+        if ext not in ALLOWED_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail="URL must point to a supported file or archive with an extension",
+            )
 
         name = filename.rsplit(".", 1)[0].replace("_", " ").replace("-", " ").title()
         dataset_id = name.lower().replace(" ", "_")
         dataset_dir = Path.home() / ".tam" / "datasets" / dataset_id
         dataset_dir.mkdir(parents=True, exist_ok=True)
-
-        file_path = dataset_dir / filename
-        urllib.request.urlretrieve(req.url, str(file_path))
-
         content = file_path.read_bytes()
         columns, num_rows = _parse_csv_columns(content) if filename.endswith(".csv") else ([], None)
         _save_metadata(dataset_dir, name, dataset_id, file_path, content, columns, num_rows)
@@ -165,6 +165,8 @@ async def import_from_url(req: UrlImportRequest) -> dict:
                 "size_bytes": len(content),
             }
         }
+    except HTTPException:
+        raise
     except Exception as e:
         log.exception("dataset_url_import_failed", error=str(e))
         raise HTTPException(status_code=500, detail=str(e))

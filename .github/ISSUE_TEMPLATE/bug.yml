@@ -1,0 +1,43 @@
+name: Bug report
+description: Report behavior that differs from the documented local workflow.
+title: "bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Search the Troubleshooting documentation before filing. Never include secrets or private dataset rows."
+  - type: input
+    id: version
+    attributes:
+      label: tam version
+      placeholder: "tam --version"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: "Ubuntu 24.04, macOS 15, Windows 11"
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command or action
+      description: Include the exact command or Studio action that failed.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Full output
+      description: Remove keys, tokens, and private data before pasting.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true

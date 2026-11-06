@@ -30,3 +30,5 @@ The CLI and API both call the same service layer. Studio is a local web client o
 ## Diagrams as code
 
 `workspace.dsl` is a C4/Structurizr model. Use Structurizr Lite or the CLI to render it. The [live baseline board](https://www.tldraw.com/f/bEYvOiCpJoZ-U3ElbpeRz) supplements this repository source.
+
+See [library decisions](LIBRARY_DECISIONS.md) for adopted dependencies, rejected options, and the remote training and inference path.

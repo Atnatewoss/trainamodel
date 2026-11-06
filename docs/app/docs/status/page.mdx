@@ -1,0 +1,38 @@
+---
+title: Status and limitations
+description: Verified support in tam 0.1.0.
+order: 3
+icon: shield
+---
+
+# Know what tam supports
+
+By the end of this page, you will know whether the workflow you need is implemented today.
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| Tabular regression | Supported | Numeric features and a numeric target. |
+| Tabular classification | Supported | Numeric features with a classification target. |
+| CSV, TSV, JSON, JSONL, Parquet, XLSX | Supported | Local tabular inputs. |
+| Public direct-download URLs | Supported | HTTP or FTP links to a supported file or archive are cached locally before training. |
+| Python generated client | Supported | Loads a local model directory with the tam runtime installed. |
+| TypeScript generated client | Supported | Calls the local FastAPI server. It is not a standalone model runtime. |
+| Studio | Supported | Starts locally through `tam studio`. |
+| CUDA and MPS | Supported locally | `--device auto` selects an available device. |
+| Image classification | Supported | Labelled folders and manifests train with the local image classifier. |
+| Labelled-image archives | Supported | Upload a ZIP, TAR, TAR.GZ, TGZ, or TAR.BZ2 archive whose contents use the supported image layout. |
+| Audio loading | Experimental | Loading exists. Training does not. |
+| Audio and text training | Planned | Trainer currently returns `Training not yet supported for: <type>`. |
+| Remote GPU via SSH or RunPod | Planned | No implementation is verified. |
+| Hosted inference and team sharing | Planned | No implementation is verified. |
+
+## Known limits
+
+- Only numeric feature columns are trained. Categorical feature encoding is not implemented.
+- Models are saved locally in `~/.tam/models`.
+- Retraining the same dataset can overwrite its current model directory.
+- A TypeScript client requires a running local API server.
+
+Exact errors, causes, and repairs are tracked in `docs/VERIFICATION_AUDIT.md` until the Troubleshooting guide lands.
+
+<small>Verified against tam 0.1.0 on 2026-11-06.</small>

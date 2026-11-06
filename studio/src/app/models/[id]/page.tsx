@@ -276,8 +276,8 @@ export default function ModelDetailPage() {
     let cancelled = false;
     import("@/lib/api").then(({ models }) =>
       models.get(id as string)
-        .then((data: any) => {
-          if (!cancelled) setModel(data);
+        .then((data: unknown) => {
+          if (!cancelled) setModel(data as ModelDetail);
         })
         .catch(() => {
           if (!cancelled) setNotFound(true);

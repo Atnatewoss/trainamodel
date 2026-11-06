@@ -1,0 +1,24 @@
+---
+title: Introduction
+description: What tam does today, who it is for, and what it is not.
+order: 1
+icon: book
+---
+
+# Train a local model
+
+By the end of this documentation, you will be able to train a local model, inspect it in Studio, and call it through the local API.
+
+`tam` is a local Python tool for turning a structured dataset into a trainable model and typed client. It supports tabular classification and regression, plus labelled image classification. It is for developers who want a small, inspectable training workflow without first building ML infrastructure. It is not yet a hosted AutoML platform, a remote GPU runner, or a trainer for audio or text.
+
+## What works in v0.1.0
+
+- Train tabular classification and regression models from local files.
+- Train image classifiers from labelled folders or manifests.
+- Load CSV, TSV, JSON, JSONL, Parquet, and XLSX tabular data.
+- Use the local CLI, FastAPI server, and Studio dashboard.
+- Generate a Python loader client or a TypeScript HTTP client.
+
+Start with the [Quickstart](/docs/quickstart). Check [Status and limitations](/docs/status) before planning a workflow around a format or feature.
+
+<small>Verified against tam 0.1.0 on 2026-11-06.</small>

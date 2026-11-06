@@ -201,8 +201,9 @@ export default function ModelsPage() {
   useEffect(() => {
     let cancelled = false;
     import("@/lib/api").then(({ models }) =>
-      models.list().then((data: any) => {
-        if (!cancelled) setModels(data.models || []);
+      models.list().then((data: unknown) => {
+        const result = data as { models?: TrainedModel[] };
+        if (!cancelled) setModels(result.models || []);
       })
     ).catch(() => {})
       .finally(() => {
@@ -275,9 +276,9 @@ export default function ModelsPage() {
       setModels((prev) => [newModel, ...prev]);
       setHfModelId("");
       setHfModalOpen(false);
-      toast(`Pulled "${m.model_id}" from Hugging Face`, "success");
-    } catch (e: any) {
-      setHfError(e.message || "Pull failed");
+      toast(`Downloaded "${m.model_id}" from Hugging Face`, "success");
+    } catch (error: unknown) {
+      setHfError(error instanceof Error ? error.message : "Pull failed");
     } finally {
       setHfPulling(false);
     }
@@ -289,7 +290,7 @@ export default function ModelsPage() {
         <div>
           <h1 className="text-lg font-semibold tracking-tight">Models</h1>
           <p className="text-muted text-sm mt-1">
-            Your trained models and those pulled from Hugging Face.
+            Models trained by tam. Hub downloads are saved separately and are not yet runnable by tam.
           </p>
         </div>
         <button 
@@ -297,7 +298,7 @@ export default function ModelsPage() {
           className="flex items-center gap-2 px-3 py-1.5 bg-accent text-white rounded-lg text-sm font-medium hover:bg-accent/90 transition-colors shadow-sm"
         >
           <Download className="w-4 h-4" />
-          Pull from Hugging Face
+          Download from Hugging Face
         </button>
       </header>
 
@@ -436,7 +437,7 @@ export default function ModelsPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-              <h2 className="text-sm font-medium">Pull from Hugging Face</h2>
+              <h2 className="text-sm font-medium">Download from Hugging Face</h2>
               <button
                 onClick={() => setHfModalOpen(false)}
                 className="text-muted hover:text-foreground transition-colors p-1"
@@ -465,10 +466,10 @@ export default function ModelsPage() {
                     {hfPulling ? (
                       <>
                         <Spinner className="w-3.5 h-3.5 animate-spin" />
-                        Pulling...
+                        Downloading...
                       </>
                     ) : (
-                      "Pull Model"
+                      "Download snapshot"
                     )}
                   </button>
                 </div>
@@ -476,7 +477,7 @@ export default function ModelsPage() {
                   <p className="text-xs text-danger">{hfError}</p>
                 )}
                 <p className="text-xs text-muted">
-                  Download any public Hugging Face model to ~/.tam/models/.
+                  Downloads a public snapshot to ~/.tam/models/. tam cannot train or serve arbitrary Hub models yet.
                 </p>
               </div>
 

@@ -77,10 +77,11 @@ export default function DatasetsPage() {
   useEffect(() => {
     let cancelled = false;
     import("@/lib/api").then(({ datasets }) =>
-      datasets.list().then((data: any) => {
+      datasets.list().then((data: unknown) => {
+        const result = data as { datasets?: DatasetInfo[] };
         if (cancelled) return;
-        setSamples(data.datasets || []);
-        setLoaded(data.datasets || []);
+        setSamples(result.datasets || []);
+        setLoaded(result.datasets || []);
       })
     ).catch(() => {});
     return () => {
@@ -130,8 +131,8 @@ export default function DatasetsPage() {
       setUrl("");
       setAddMethod(null);
       toast(`Imported "${ds.name}" from Kaggle`, "success");
-    } catch (e: any) {
-      setKaggleError(e.message || "Import failed");
+    } catch (error: unknown) {
+      setKaggleError(error instanceof Error ? error.message : "Import failed");
     } finally {
       setKaggleImporting(false);
     }
@@ -164,8 +165,8 @@ export default function DatasetsPage() {
       setUrl("");
       setAddMethod(null);
       toast(`Loaded "${ds.name}" from URL`, "success");
-    } catch (e: any) {
-      setUrlError(e.message || "Download failed");
+    } catch (error: unknown) {
+      setUrlError(error instanceof Error ? error.message : "Download failed");
     } finally {
       setUrlLoading(false);
     }
@@ -195,8 +196,8 @@ export default function DatasetsPage() {
       setLoaded((prev) => [...prev, newDataset]);
       setAddMethod(null);
       toast(`Loaded "${ds.name}" from file`, "success");
-    } catch (e: any) {
-      setUploadError(e.message || "Upload failed");
+    } catch (error: unknown) {
+      setUploadError(error instanceof Error ? error.message : "Upload failed");
     } finally {
       setUploading(false);
     }
@@ -325,7 +326,7 @@ export default function DatasetsPage() {
                 ref={fileInputRef}
                 type="file"
                 className="hidden"
-                accept=".csv,.json,.jsonl,.parquet,.xlsx,.tsv,.png,.jpg,.jpeg,.webp,.gif,.wav,.mp3,.flac,.ogg,.zip,.tar,.gz,.tgz,.txt"
+                accept=".csv,.json,.jsonl,.parquet,.xlsx,.tsv,.zip,.tar,.gz,.bz2,.tgz"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) handleFileUpload(file);
@@ -361,7 +362,7 @@ export default function DatasetsPage() {
                   {!uploading && <span className="text-accent font-medium">browse</span>}
                 </p>
                 <p className="text-xs text-muted mt-1">
-                  CSV, JSON, Parquet, images, audio, ZIP
+                  CSV, TSV, JSON, JSONL, Parquet, XLSX, or a labelled-image archive
                 </p>
               </div>
               {uploadError && (
@@ -401,7 +402,7 @@ export default function DatasetsPage() {
                 <p className="text-xs text-danger">{urlError}</p>
               )}
               <p className="text-xs text-muted">
-                Supports public URLs, Google Drive, Hugging Face datasets
+                Use a public direct-download URL for a supported file or archive. Kaggle has a separate import option.
               </p>
 
               {/* URL Recommendations */}
