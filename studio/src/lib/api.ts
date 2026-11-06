@@ -14,13 +14,18 @@ import { formatBytes, filenameFromPath } from "./model";
 export const API_BASE = process.env.TAM_API_URL || "http://localhost:8000";
 
 async function apiFetch(path: string, options?: RequestInit) {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options?.headers,
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+      },
+    });
+  } catch {
+    throw new Error(`Cannot reach the local tam API at ${API_BASE}. Start it with tam studio or tam server.`);
+  }
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: res.statusText }));
@@ -161,6 +166,14 @@ export const datasets = {
     const data = await apiFetch("/datasets/kaggle", {
       method: "POST",
       body: JSON.stringify({ identifier }),
+    });
+    return { dataset: normalizeDataset(data.dataset) };
+  },
+
+  importHuggingFace: async (repoId: string, filePath?: string, revision?: string) => {
+    const data = await apiFetch("/datasets/huggingface", {
+      method: "POST",
+      body: JSON.stringify({ repo_id: repoId, file_path: filePath || null, revision: revision || null }),
     });
     return { dataset: normalizeDataset(data.dataset) };
   },

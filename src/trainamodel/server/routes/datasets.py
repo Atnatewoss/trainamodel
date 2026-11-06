@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from src.services.dataset import DatasetService, DatasetNotFoundError
 from src.services.dataset_query import DatasetQueryError, query_dataset
 from src.dataset.loaders.url import URLLoader
+from src.dataset.huggingface import download_dataset_file
 
 router = APIRouter()
 log = structlog.get_logger()
@@ -33,6 +34,12 @@ class UrlImportRequest(BaseModel):
 
 class KaggleImportRequest(BaseModel):
     identifier: str
+
+
+class HuggingFaceImportRequest(BaseModel):
+    repo_id: str
+    file_path: str | None = None
+    revision: str | None = None
 
 
 class DatasetQueryRequest(BaseModel):
@@ -213,6 +220,43 @@ async def import_from_kaggle(req: KaggleImportRequest) -> dict:
     except Exception as e:
         log.exception("dataset_kaggle_import_failed", error=str(e))
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/huggingface")
+async def import_from_huggingface(req: HuggingFaceImportRequest) -> dict:
+    """Import one public tabular file from a Hugging Face dataset repository."""
+    repo_id = req.repo_id.strip()
+    log.info("dataset_huggingface_import_started", repo_id=repo_id)
+    try:
+        dataset_id = "hf_" + "_".join(
+            part for part in repo_id.replace("/", "_").replace("-", "_").split("_") if part
+        )
+        dataset_dir = Path.home() / ".tam" / "datasets" / dataset_id
+        file_path = download_dataset_file(
+            repo_id,
+            destination=dataset_dir,
+            file_path=req.file_path,
+            revision=req.revision,
+        )
+        content = file_path.read_bytes()
+        columns, num_rows = _parse_csv_columns(content) if file_path.suffix.lower() == ".csv" else ([], None)
+        name = f"Hugging Face: {repo_id}"
+        _save_metadata(dataset_dir, name, dataset_id, file_path, content, columns, num_rows)
+        log.info("dataset_huggingface_import_completed", repo_id=repo_id, dataset_id=dataset_id)
+        return {
+            "dataset": {
+                "name": name,
+                "id": dataset_id,
+                "path": str(file_path),
+                "filename": file_path.name,
+                "columns": columns,
+                "num_rows": num_rows,
+                "size_bytes": len(content),
+            }
+        }
+    except Exception as exc:
+        log.exception("dataset_huggingface_import_failed", repo_id=repo_id, error=str(exc))
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _parse_csv_columns(buffer: bytes) -> tuple[list[str], int | None]:
