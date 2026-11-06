@@ -21,7 +21,7 @@ ALLOWED_EXTENSIONS = {
     ".csv", ".json", ".jsonl", ".parquet", ".xlsx", ".tsv",
     ".png", ".jpg", ".jpeg", ".webp", ".gif",
     ".wav", ".mp3", ".flac", ".ogg",
-    ".zip", ".tar", ".gz", ".tgz",
+    ".zip", ".tar", ".gz", ".bz2", ".tgz",
     ".txt",
 }
 

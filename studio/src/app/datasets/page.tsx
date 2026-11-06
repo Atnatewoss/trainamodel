@@ -326,7 +326,7 @@ export default function DatasetsPage() {
                 ref={fileInputRef}
                 type="file"
                 className="hidden"
-                accept=".csv,.json,.jsonl,.parquet,.xlsx,.tsv,.png,.jpg,.jpeg,.webp,.gif,.wav,.mp3,.flac,.ogg,.zip,.tar,.gz,.tgz,.txt"
+                accept=".csv,.json,.jsonl,.parquet,.xlsx,.tsv,.zip,.tar,.gz,.bz2,.tgz"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) handleFileUpload(file);
@@ -362,7 +362,7 @@ export default function DatasetsPage() {
                   {!uploading && <span className="text-accent font-medium">browse</span>}
                 </p>
                 <p className="text-xs text-muted mt-1">
-                  CSV, JSON, Parquet, images, audio, ZIP
+                  CSV, TSV, JSON, JSONL, Parquet, XLSX, or a labelled-image archive
                 </p>
               </div>
               {uploadError && (
@@ -402,7 +402,7 @@ export default function DatasetsPage() {
                 <p className="text-xs text-danger">{urlError}</p>
               )}
               <p className="text-xs text-muted">
-                Supports public URLs, Google Drive, Hugging Face datasets
+                Use a public, direct-download URL for a supported file or archive.
               </p>
 
               {/* URL Recommendations */}

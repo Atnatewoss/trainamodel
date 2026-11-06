@@ -27,11 +27,10 @@ class Dataset:
             downloaded = self._loader.load(self.source)
             source_path = Path(downloaded["local_path"])
 
-        if source_path.suffix.lower() in {".zip", ".tar", ".tar.gz", ".tgz", ".tar.bz2"}:
-            archive_loader = ArchiveLoader()
-            if archive_loader.can_load(source_path):
-                extracted = archive_loader.load(source_path)
-                source_path = Path(extracted["extracted_to"])
+        archive_loader = ArchiveLoader()
+        if archive_loader.can_load(source_path):
+            extracted = archive_loader.load(source_path)
+            source_path = Path(extracted["extracted_to"])
 
         self._detect_and_load(source_path)
         self._validate()
