@@ -1,5 +1,6 @@
 import { defineDocs, type DocsSearchConfig } from "@farming-labs/docs";
 import { fumadocsRenderer } from "@farming-labs/next/fumadocs-renderer";
+import { ChangelogActions } from "./app/components/changelog-actions";
 import {
   BookOpen,
   Rocket,
@@ -135,6 +136,15 @@ export default defineDocs({
       schemaUI: { showExample: true },
     }),
     exclude: ["/api/docs", "/api/docs/mcp", "/api/search", "/api/og"],
+  },
+  changelog: {
+    enabled: true,
+    path: "changelogs",
+    contentDir: "changelog",
+    title: "Changelog",
+    description: "Verified tam changes and documentation updates.",
+    search: true,
+    actionsComponent: ChangelogActions,
   },
   nav: {
     title: "tam",
