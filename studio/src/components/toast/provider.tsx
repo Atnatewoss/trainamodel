@@ -1,12 +1,7 @@
 "use client";
 
-import { createContext, useContext, useState, useCallback } from "react";
-import {
-  CheckCircle,
-  Warning,
-  X,
-  Info,
-} from "@phosphor-icons/react";
+import { createContext, useCallback, useContext, useState } from "react";
+import { CheckCircle, Info, Warning, X } from "@phosphor-icons/react";
 
 type ToastType = "success" | "error" | "info";
 
@@ -39,7 +34,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         setToasts((prev) => prev.filter((t) => t.id !== id));
       }, 4000);
     },
-    []
+    [],
   );
 
   function dismiss(id: number) {
@@ -47,27 +42,35 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }
 
   const iconMap = {
-    success: <CheckCircle weight="fill" className="w-4 h-4 text-success shrink-0" />,
-    error: <Warning weight="fill" className="w-4 h-4 text-danger shrink-0" />,
-    info: <Info weight="fill" className="w-4 h-4 text-accent shrink-0" />,
+    success: <CheckCircle weight="fill" className="size-4 shrink-0 text-success" />,
+    error: <Warning weight="fill" className="size-4 shrink-0 text-danger" />,
+    info: <Info weight="fill" className="size-4 shrink-0 text-accent" />,
   };
 
   return (
     <ToastContext.Provider value={{ toast }}>
       {children}
-      <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none">
+      <div
+        className="pointer-events-none fixed bottom-4 right-4 z-[100] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2"
+        role="status"
+        aria-live="polite"
+      >
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="pointer-events-auto flex items-center gap-2.5 pl-3 pr-2 py-2.5 rounded-lg border border-border bg-surface shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-200 max-w-sm"
+            className="toast-enter pointer-events-auto flex items-center gap-2.5 rounded-lg border border-border bg-surface-overlay py-2.5 pl-3 pr-2 shadow-[var(--shadow-overlay)]"
           >
             {iconMap[t.type]}
-            <span className="text-sm text-foreground flex-1">{t.message}</span>
+            <span className="min-w-0 flex-1 text-label-13 text-foreground">
+              {t.message}
+            </span>
             <button
+              type="button"
               onClick={() => dismiss(t.id)}
-              className="text-muted hover:text-foreground transition-colors p-0.5"
+              className="icon-btn size-6"
+              aria-label="Dismiss notification"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="size-3.5" />
             </button>
           </div>
         ))}
