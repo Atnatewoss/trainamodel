@@ -5,7 +5,6 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   Cpu,
-  Cloud,
   Lightning,
   Play,
   Spinner,
@@ -23,11 +22,10 @@ type Device = "auto" | "cpu" | "cuda" | "mps";
 interface DatasetInfo {
   id: string;
   name: string;
-  filename: string;
-  rows: number | null;
-  type: "sample" | "loaded";
-  task: string | null;
-  size: string;
+  source_path?: string;
+  num_rows: number | null;
+  task_type: string | null;
+  size_bytes: number;
   columns: string[];
 }
 
@@ -52,8 +50,6 @@ const taskTypes = [
   { id: "auto", label: "Auto-detect", desc: "Let TAM figure it out" },
   { id: "classification", label: "Classification", desc: "Discrete categories" },
   { id: "regression", label: "Regression", desc: "Continuous values" },
-  { id: "image-classification", label: "Image Classification", desc: "Classify images" },
-  { id: "audio-classification", label: "Audio Classification", desc: "Classify audio" },
 ];
 
 const optimizers = ["adam", "adamw", "sgd", "rmsprop", "adagrad", "adamax"];
@@ -71,7 +67,6 @@ export default function TrainingPage() {
   const [valSplit, setValSplit] = useState(0.15);
   const [testSplit, setTestSplit] = useState(0.15);
 
-  const [samples, setSamples] = useState<DatasetInfo[]>([]);
   const [loaded, setLoaded] = useState<DatasetInfo[]>([]);
   const [selected, setSelected] = useState<DatasetInfo | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
@@ -85,7 +80,6 @@ export default function TrainingPage() {
       datasets.list().then((data: unknown) => {
         const result = data as { datasets?: DatasetInfo[] };
         if (cancelled) return;
-        setSamples(result.datasets || []);
         setLoaded(result.datasets || []);
         setSelected((prev) =>
           prev ? prev : result.datasets?.[0] || null
@@ -98,12 +92,12 @@ export default function TrainingPage() {
   }, []);
 
   const allDatasets = useMemo(
-    () => [...loaded, ...samples.map((d) => ({ ...d, type: "sample" as const }))],
-    [loaded, samples]
+    () => loaded,
+    [loaded]
   );
 
   const split = useMemo(() => {
-    const total = selected?.rows ?? 0;
+    const total = selected?.num_rows ?? 0;
     const nTest = Math.round(total * testSplit);
     const nVal = Math.round(total * valSplit);
     const nTrain = Math.max(0, total - nTest - nVal);
@@ -145,7 +139,6 @@ export default function TrainingPage() {
       const { training } = await import("@/lib/api");
       const data = await training.start({
         dataset_id: selected.id,
-        source: selected.filename,
         name: selected.name,
         task,
         epochs,
@@ -228,8 +221,7 @@ export default function TrainingPage() {
                 >
                   {allDatasets.map((d) => (
                     <option key={d.id} value={d.id}>
-                      {d.name} — {d.rows?.toLocaleString() ?? "?"} rows ·{" "}
-                      {d.type === "loaded" ? "loaded" : "sample"}
+                      {d.name} — {d.num_rows?.toLocaleString() ?? "?"} rows
                     </option>
                   ))}
                 </select>
@@ -287,6 +279,9 @@ export default function TrainingPage() {
 
           <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
             <h2 className="text-sm font-medium">Task Type</h2>
+            <p className="text-xs text-muted">
+              Labelled image datasets are detected automatically. Audio and text training are not available yet.
+            </p>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {taskTypes.map((t) => (
                 <button
@@ -337,13 +332,9 @@ export default function TrainingPage() {
                 );
               })}
             </div>
-            <div className="flex items-center gap-2 p-3 rounded-lg bg-surface-raised text-xs text-muted">
-              <Cloud className="w-3.5 h-3.5" />
-              <span>
-                Remote GPU:{" "}
-                <code className="font-mono text-foreground">--remote ssh://...</code>
-              </span>
-            </div>
+            <p className="text-xs text-muted">
+              Training runs on this machine. Auto selects CUDA or MPS when the local runtime exposes one.
+            </p>
           </section>
 
           <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
