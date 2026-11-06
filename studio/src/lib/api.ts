@@ -62,6 +62,10 @@ function normalizeDataset(raw: any): DatasetInfo {
     columnDetails,
     createdAt: raw.created_at || "",
     sourcePath,
+    path: sourcePath,
+    num_rows: raw.num_rows ?? raw.rows ?? null,
+    size_bytes: sizeBytes,
+    files: raw.files || [],
   };
 }
 
@@ -169,6 +173,7 @@ export const training = {
 
   start: (config: {
     dataset_id: string;
+    source?: string;
     task?: string;
     epochs?: number;
     batch_size?: number;

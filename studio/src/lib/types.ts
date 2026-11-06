@@ -17,6 +17,11 @@ export interface DatasetInfo {
   columnDetails: DatasetColumn[];
   createdAt: string;
   sourcePath: string;
+  /** Temporary aliases for pages that migrate in the Studio page PRs. */
+  files?: string[];
+  path?: string;
+  num_rows?: number | null;
+  size_bytes?: number;
 }
 
 export interface ModelSplit {
