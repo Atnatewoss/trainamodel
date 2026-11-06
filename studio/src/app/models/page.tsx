@@ -1,210 +1,75 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  Package,
-  Terminal,
-  CheckCircle,
-  Spinner,
-  Table,
-  Tag,
-  Clock,
-  Hash,
-  Gear,
-  Copy,
-  MagnifyingGlass,
-  Download,
-  X,
+  ArrowRight,
   ArrowUpRight,
-  Play,
+  CaretRight,
+  Download,
+  MagnifyingGlass,
+  Package,
+  Spinner,
+  Terminal,
+  Train,
+  X,
 } from "@phosphor-icons/react";
-import { formatDate } from "@/lib/dates";
-import { formatTask } from "@/lib/model";
+import { models as modelApi } from "@/lib/api";
+import type { ModelSummary } from "@/lib/types";
+import { formatNumber, formatTask, testMetric } from "@/lib/model";
+import { formatShortDate } from "@/lib/dates";
+import { errorMessage } from "@/lib/errors";
 import { useToast } from "@/components/toast/provider";
+import {
+  CopyButton,
+  EmptyState,
+  PageHeader,
+  PageSkeleton,
+  StatStrip,
+  TaskBadge,
+} from "@/components/ui";
 
-interface TrainedModel {
-  id: string;
-  name: string;
-  task: string;
-  model_class: string;
-  optimizer: string;
-  epochs: number;
-  lr: number;
-  target_column: string;
-  device: string;
-  created_at: string;
-  split: {
-    total: number;
-    train: number;
-    val: number;
-    test: number;
-  };
-  test: Record<string, number | string | null>;
-  num_features: number;
-  num_classes: number;
-  size_mb: number | null;
-  has_plot: boolean;
-}
-
-function splitFractions(m: TrainedModel) {
-  const total = m.split?.train + m.split?.val + m.split?.test || 0;
-  if (!total) return null;
-  return {
-    train: (m.split.train / total) * 100,
-    val: (m.split.val / total) * 100,
-    test: (m.split.test / total) * 100,
-  };
-}
-
-function ModelCard({ model, index }: { model: TrainedModel; index: number }) {
-  const router = useRouter();
-  const fracs = splitFractions(model);
-  const hasAcc = "accuracy" in model.test;
-  const testMetric = hasAcc
-    ? `${((model.test.accuracy as number) * 100).toFixed(1)}% acc`
-    : "mse" in model.test
-      ? model.test.mse !== null && model.test.mse !== undefined
-        ? `${(model.test.mse as number).toFixed(2)} mse`
-        : "—"
-      : "—";
-  const testLoss =
-    typeof model.test.loss === "number" ? model.test.loss.toFixed(4) : "—";
-
-  const [copied, setCopied] = useState(false);
-
-  function copyPath(e: React.MouseEvent) {
-    e.stopPropagation();
-    navigator.clipboard?.writeText(model.id).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  }
-
-  return (
-    <div 
-      onClick={() => router.push(`/models/${model.id}`)}
-      className="rounded-lg border border-border bg-surface overflow-hidden hover:border-accent/50 hover:shadow-sm cursor-pointer transition-all group"
-    >
-      <div className="p-4 space-y-3">
-        <div className="flex items-start justify-between">
-          <div className="flex items-start gap-3">
-            <span className="text-[11px] font-mono text-muted mt-0.5 w-4 shrink-0">{index + 1}.</span>
-            <div>
-              <h3 className="font-medium capitalize">{model.name}</h3>
-              <p className="text-xs text-muted mt-0.5 font-mono">{model.id}</p>
-            </div>
-          </div>
-          <span className="text-[11px] text-muted bg-surface-raised px-2 py-0.5 rounded-sm border border-border font-mono">
-            {model.optimizer}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          <span className="flex items-center gap-1 text-[11px] text-accent bg-accent/10 px-2 py-0.5 rounded-full">
-            <Tag className="w-3 h-3" />
-            {formatTask(model.task)}
-          </span>
-          <span className="flex items-center gap-1 text-[11px] text-muted bg-surface-raised px-2 py-0.5 rounded-full">
-            <Table className="w-3 h-3" />
-            {model.split?.total?.toLocaleString() ?? "?"} rows
-          </span>
-          {model.target_column && (
-            <span className="flex items-center gap-1 text-[11px] text-muted bg-surface-raised px-2 py-0.5 rounded-full">
-              <Hash className="w-3 h-3" />
-              target: {model.target_column}
-            </span>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 text-xs">
-          <div className="p-2 rounded-lg bg-surface-raised">
-            <p className="text-muted">Test loss</p>
-            <p className="font-mono text-sm text-foreground mt-0.5">{testLoss}</p>
-          </div>
-          <div className="p-2 rounded-lg bg-surface-raised">
-            <p className="text-muted">Test metric</p>
-            <p className="font-mono text-sm text-foreground mt-0.5">{testMetric}</p>
-          </div>
-          <div className="p-2 rounded-lg bg-surface-raised">
-            <p className="text-muted">Epochs</p>
-            <p className="font-mono text-sm text-foreground mt-0.5">
-              {model.epochs}
-            </p>
-          </div>
-          <div className="p-2 rounded-lg bg-surface-raised">
-            <p className="text-muted">Size</p>
-            <p className="font-mono text-sm text-foreground mt-0.5">
-              {model.size_mb ? `${model.size_mb.toFixed(1)} MB` : "—"}
-            </p>
-          </div>
-        </div>
-
-        {fracs && (
-          <div>
-            <p className="text-[11px] text-muted mb-1">Train / Val / Test</p>
-            <div className="flex h-2 rounded-full overflow-hidden">
-              <div className="bg-accent" style={{ width: `${fracs.train}%` }} />
-              <div className="bg-warning" style={{ width: `${fracs.val}%` }} />
-              <div className="bg-muted" style={{ width: `${fracs.test}%` }} />
-            </div>
-          </div>
-        )}
-
-        {model.has_plot && (
-          <Image
-            src={`/api/models/${model.id}/plot`}
-            alt={`${model.name} training curves`}
-            width={800}
-            height={320}
-            unoptimized
-            className="w-full h-auto rounded-lg border border-border bg-background"
-          />
-        )}
-
-        <div className="flex items-center justify-between pt-1">
-          <span className="flex items-center gap-1.5 text-[11px] text-muted">
-            <Clock className="w-3 h-3" />
-            {formatDate(model.created_at)}
-          </span>
-          <button
-            onClick={copyPath}
-            className="flex items-center gap-1.5 text-[11px] text-muted hover:text-foreground transition-colors"
-          >
-            {copied ? (
-              <CheckCircle weight="fill" className="w-3 h-3 text-success" />
-            ) : (
-              <Copy className="w-3 h-3" />
-            )}
-            {copied ? "Copied id" : "Copy id"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
+const hfModels = [
+  { id: "distilbert-base-uncased", name: "DistilBERT Uncased", task: "fill-mask", desc: "Fast NLP, embeddings, classification" },
+  { id: "bert-base-uncased", name: "BERT Base Uncased", task: "fill-mask", desc: "General NLP, QA, classification" },
+  { id: "gpt2", name: "GPT-2", task: "text-generation", desc: "Classic text generation baseline" },
+  { id: "google/vit-base-patch16-224", name: "ViT Base", task: "image-classification", desc: "Vision Transformer, 224px" },
+  { id: "facebook/bart-large-mnli", name: "BART Large MNLI", task: "zero-shot-classification", desc: "Zero-shot text classification" },
+  { id: "sentence-transformers/all-MiniLM-L6-v2", name: "MiniLM L6 v2", task: "sentence-similarity", desc: "Fast sentence embeddings" },
+  { id: "cardiffnlp/twitter-roberta-base-sentiment-latest", name: "Twitter RoBERTa Sentiment", task: "text-classification", desc: "Sentiment analysis on tweets" },
+  { id: "facebook/bart-large-cnn", name: "BART Large CNN", task: "summarization", desc: "Text summarization model" },
+  { id: "t5-small", name: "T5 Small", task: "text2text-generation", desc: "Translation and summarization" },
+  { id: "microsoft/DialoGPT-medium", name: "DialoGPT Medium", task: "conversational", desc: "Conversational chat responses" },
+  { id: "nlptown/bert-base-multilingual-uncased-sentiment", name: "Multilingual Sentiment", task: "text-classification", desc: "5-star multilingual reviews" },
+  { id: "Helsinki-NLP/opus-mt-en-fr", name: "OPUS EN-FR", task: "translation", desc: "English to French translation" },
+];
 
 export default function ModelsPage() {
   const { toast } = useToast();
-  const [models, setModels] = useState<TrainedModel[]>([]);
+  const [models, setModels] = useState<ModelSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
   const [search, setSearch] = useState("");
   const [taskFilter, setTaskFilter] = useState("all");
   const [optimizerFilter, setOptimizerFilter] = useState("all");
   const [sortFilter, setSortFilter] = useState("newest");
-  const [hfModalOpen, setHfModalOpen] = useState(false);
+
+  const [pullOpen, setPullOpen] = useState(false);
   const [hfModelId, setHfModelId] = useState("");
   const [hfPulling, setHfPulling] = useState(false);
   const [hfError, setHfError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    import("@/lib/api").then(({ models }) =>
-      models.list().then((data: any) => {
-        if (!cancelled) setModels(data.models || []);
+    modelApi
+      .list()
+      .then((data) => {
+        if (!cancelled) setModels(data.models);
       })
-    ).catch(() => {})
+      .catch((e: Error) => {
+        if (!cancelled) setError(e.message || "Could not load models.");
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -214,408 +79,420 @@ export default function ModelsPage() {
   }, []);
 
   const tasks = useMemo(
-    () =>
-      Array.from(new Set(models.map((m) => m.task).filter(Boolean))).sort(),
-    [models]
+    () => Array.from(new Set(models.map((model) => model.task).filter(Boolean))).sort(),
+    [models],
   );
   const optimizers = useMemo(
-    () =>
-      Array.from(new Set(models.map((m) => m.optimizer).filter(Boolean))).sort(),
-    [models]
+    () => Array.from(new Set(models.map((model) => model.optimizer).filter(Boolean))).sort(),
+    [models],
   );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const result = models.filter((m) => {
-      if (taskFilter !== "all" && m.task !== taskFilter) return false;
-      if (optimizerFilter !== "all" && m.optimizer !== optimizerFilter)
-        return false;
+    const result = models.filter((model) => {
+      if (taskFilter !== "all" && model.task !== taskFilter) return false;
+      if (optimizerFilter !== "all" && model.optimizer !== optimizerFilter) return false;
       if (!q) return true;
-      return [m.name, m.id, m.target_column, m.optimizer, m.task]
+      return [model.name, model.id, model.targetColumn, model.optimizer, model.task]
         .filter(Boolean)
-        .some((v) => v!.toLowerCase().includes(q));
+        .some((value) => value!.toLowerCase().includes(q));
     });
     result.sort((a, b) => {
-      const tA = new Date(a.created_at).getTime();
-      const tB = new Date(b.created_at).getTime();
-      return sortFilter === "newest" ? tB - tA : tA - tB;
+      const aTime = new Date(a.createdAt).getTime();
+      const bTime = new Date(b.createdAt).getTime();
+      return sortFilter === "newest" ? bTime - aTime : aTime - bTime;
     });
     return result;
   }, [models, search, taskFilter, optimizerFilter, sortFilter]);
 
+  const classificationCount = models.filter((model) => model.task.includes("classification")).length;
+  const regressionCount = models.filter((model) => model.task === "regression").length;
+  const latest = [...models].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  )[0];
   const canReset = search || taskFilter !== "all" || optimizerFilter !== "all" || sortFilter !== "newest";
 
-  async function handleHfPull() {
-    const modelId = hfModelId.trim();
-    if (!modelId || !modelId.includes("/")) return;
+  async function pullModel(modelId: string) {
+    const target = modelId.trim();
+    if (!target || !target.includes("/")) return;
     setHfPulling(true);
     setHfError(null);
     try {
-      const { models: modelsApi } = await import("@/lib/api");
-      const data = await modelsApi.importHuggingFace(modelId);
-      const m = data.model;
-      const newModel: TrainedModel = {
-        id: `hf_${m.safe_name}`,
-        name: m.model_id,
-        task: m.pipeline_tag || "unknown",
-        model_class: m.library_name || "",
-        optimizer: "",
-        epochs: 0,
-        lr: 0,
-        target_column: "",
-        device: "",
-        created_at: new Date().toISOString(),
-        split: { total: 0, train: 0, val: 0, test: 0 },
-        test: {},
-        num_features: 0,
-        num_classes: 0,
-        size_mb: m.size_bytes ? m.size_bytes / (1024 * 1024) : null,
-        has_plot: false,
-      };
-      setModels((prev) => [newModel, ...prev]);
+      await modelApi.importHuggingFace(target);
+      const refreshed = await modelApi.list();
+      setModels(refreshed.models);
+      toast(`Pulled "${target}" from Hugging Face`, "success");
       setHfModelId("");
-      setHfModalOpen(false);
-      toast(`Pulled "${m.model_id}" from Hugging Face`, "success");
-    } catch (e: any) {
-      setHfError(e.message || "Pull failed");
+      setPullOpen(false);
+    } catch (e) {
+      setHfError(errorMessage(e, "Pull failed"));
     } finally {
       setHfPulling(false);
     }
   }
 
+  if (loading) return <PageSkeleton />;
+
   return (
-    <div className="p-4 lg:p-5 max-w-6xl space-y-5">
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight">Models</h1>
-          <p className="text-muted text-sm mt-1">
-            Your trained models and those pulled from Hugging Face.
-          </p>
-        </div>
-        <button 
-          onClick={() => setHfModalOpen(true)}
-          className="flex items-center gap-2 px-3 py-1.5 bg-accent text-white rounded-lg text-sm font-medium hover:bg-accent/90 transition-colors shadow-sm"
-        >
-          <Download className="w-4 h-4" />
-          Pull from Hugging Face
-        </button>
-      </header>
+    <div className="page space-y-6">
+      <PageHeader
+        title="Models"
+        description="Trained models on this machine, plus anything pulled from Hugging Face."
+        actions={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setPullOpen(true)}>
+              <Download className="size-4" />
+              Pull from HF
+            </button>
+            <Link href="/training" className="btn btn-primary">
+              <Train className="size-4" />
+              Train model
+            </Link>
+          </>
+        }
+      />
 
-      <section className="rounded-lg border border-border bg-surface overflow-hidden">
-        <div className="px-4 py-3 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h2 className="text-sm font-medium">Trained Models</h2>
-          <span className="text-xs text-muted">
-            {filtered.length} of {models.length} model{models.length === 1 ? "" : "s"}
-          </span>
+      {error ? (
+        <div className="panel border-danger/30 bg-danger-soft px-4 py-3 text-copy-13 text-danger">
+          {error}
         </div>
+      ) : null}
 
-        <div className="p-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="relative w-full sm:w-72 shrink-0">
-            <MagnifyingGlass className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, id, target, optimizer..."
-              className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors"
-            />
+      <StatStrip
+        items={[
+          { label: "Models", value: formatNumber(models.length), detail: "available locally" },
+          { label: "Classification", value: formatNumber(classificationCount), detail: "accuracy tracked" },
+          { label: "Regression", value: formatNumber(regressionCount), detail: "MSE tracked" },
+          { label: "Latest", value: latest ? formatShortDate(latest.createdAt) : "-", detail: latest?.name || "no runs yet" },
+        ]}
+      />
+
+      <section className="panel overflow-hidden">
+        <div className="panel-header flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-heading-16 text-foreground">Model registry</h2>
+            <p className="mt-0.5 text-copy-12 text-muted">
+              {filtered.length} of {models.length} model{models.length === 1 ? "" : "s"}
+            </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative w-full sm:w-60">
+              <MagnifyingGlass className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search models..."
+                className="field pl-8"
+              />
+            </div>
+
             <select
               value={sortFilter}
-              onChange={(e) => setSortFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-accent/40 transition-colors"
+              onChange={(event) => setSortFilter(event.target.value)}
+              className="field w-full sm:w-[120px]"
+              aria-label="Sort models"
             >
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
+              <option value="newest">Newest</option>
+              <option value="oldest">Oldest</option>
             </select>
+
             <select
               value={taskFilter}
-              onChange={(e) => setTaskFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-accent/40 transition-colors"
+              onChange={(event) => setTaskFilter(event.target.value)}
+              className="field w-full sm:w-[145px]"
+              aria-label="Filter by task"
             >
               <option value="all">All tasks</option>
-              {tasks.map((t) => (
-                <option key={t} value={t}>
-                  {formatTask(t)}
+              {tasks.map((task) => (
+                <option key={task} value={task}>
+                  {formatTask(task)}
                 </option>
               ))}
             </select>
+
             <select
               value={optimizerFilter}
-              onChange={(e) => setOptimizerFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent/40 transition-colors"
+              onChange={(event) => setOptimizerFilter(event.target.value)}
+              className="field w-full sm:w-[145px]"
+              aria-label="Filter by optimizer"
             >
               <option value="all">All optimizers</option>
-              {optimizers.map((o) => (
-                <option key={o} value={o}>
-                  {o}
+              {optimizers.map((optimizer) => (
+                <option key={optimizer} value={optimizer}>
+                  {optimizer}
                 </option>
               ))}
             </select>
-            {canReset && (
+
+            {canReset ? (
               <button
+                type="button"
                 onClick={() => {
                   setSearch("");
                   setTaskFilter("all");
                   setOptimizerFilter("all");
                   setSortFilter("newest");
                 }}
-                className="text-xs text-muted hover:text-foreground transition-colors underline"
+                className="btn btn-ghost btn-sm"
               >
-                Clear filters
+                Reset
               </button>
-            )}
+            ) : null}
           </div>
         </div>
 
-        {loading ? (
-          <div className="p-12 flex items-center justify-center gap-2 text-sm text-muted">
-            <Spinner className="w-4 h-4 text-accent animate-spin" />
-            Loading models...
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="p-8 text-center">
-            <Package className="w-10 h-10 text-muted mx-auto mb-3" />
-            <p className="text-sm text-muted">
-              {models.length === 0
-                ? "No models yet."
-                : "No models match your filters."}
-            </p>
-            {models.length === 0 && (
-              <Link
-                href="/training"
-                className="inline-flex items-center gap-1.5 mt-3 text-xs font-medium text-accent hover:underline"
-              >
-                <Play weight="fill" className="w-3.5 h-3.5" />
-                Start training
-              </Link>
-            )}
-          </div>
+        {filtered.length === 0 ? (
+          <EmptyState
+            icon={<Package className="size-5" />}
+            title={models.length === 0 ? "No models yet" : "No matches"}
+            description={
+              models.length === 0
+                ? "Train a model on one of your datasets to populate the registry."
+                : "Try a different search or reset the filters."
+            }
+            action={
+              models.length === 0 ? (
+                <Link href="/training" className="btn btn-primary">
+                  <Train className="size-4" />
+                  Start training
+                </Link>
+              ) : null
+            }
+          />
         ) : (
-          <div className="p-4 flex flex-col gap-4">
-            {filtered.map((m, i) => (
-              <ModelCard key={m.id} model={m} index={i} />
-            ))}
+          <div>
+            <div className="hidden grid-cols-[minmax(0,1fr)_100px_90px_92px_76px_96px_106px_16px] gap-3 border-b border-border px-4 py-2 text-label-12 text-subtle sm:grid">
+              <span>Name</span>
+              <span>Task</span>
+              <span>Target</span>
+              <span>Test metric</span>
+              <span>Rows</span>
+              <span>Optimizer</span>
+              <span>Trained</span>
+              <span />
+            </div>
+
+            {filtered.map((model) => {
+              const metric = testMetric(model.test);
+              return (
+                <Link
+                  key={model.id}
+                  href={`/models/${model.id}`}
+                  className="row-link grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_100px_90px_92px_76px_96px_106px_16px]"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-label-13 capitalize text-foreground">
+                      {model.name}
+                    </p>
+                    <p className="mt-0.5 truncate text-label-12-mono text-subtle">
+                      {model.id}
+                    </p>
+                  </div>
+
+                  <div className="hidden sm:block">
+                    <TaskBadge task={model.task} />
+                  </div>
+
+                  <span className="hidden truncate text-label-12-mono text-muted sm:block">
+                    {model.targetColumn || "-"}
+                  </span>
+
+                  <div className="hidden sm:block">
+                    <p className="text-label-13-mono text-foreground">{metric.value}</p>
+                    <p className="text-label-12 text-subtle">{metric.label}</p>
+                  </div>
+
+                  <span className="hidden text-label-12-mono text-muted sm:block">
+                    {formatNumber(model.split.total)}
+                  </span>
+
+                  <span className="hidden text-label-12-mono text-muted sm:block">
+                    {model.optimizer || "-"}
+                  </span>
+
+                  <span className="hidden text-label-12-mono text-subtle sm:block">
+                    {formatShortDate(model.createdAt)}
+                  </span>
+
+                  <div className="flex items-center justify-end gap-2">
+                    <span className="flex items-center gap-1 text-label-12-mono text-subtle sm:hidden">
+                      <TaskBadge task={model.task} />
+                    </span>
+                    <ArrowRight className="size-3.5 text-subtle" />
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         )}
       </section>
 
-      <section className="rounded-lg border border-border bg-surface p-5">
-        <div className="flex items-center gap-2 mb-3">
-          <Gear className="w-4 h-4 text-muted" />
-          <h2 className="text-sm font-medium">CLI Reference</h2>
+      <section className="panel overflow-hidden">
+        <div className="panel-header">
+          <div className="flex items-center gap-2">
+            <Terminal className="size-4 text-muted" />
+            <h2 className="text-heading-14 text-foreground">CLI reference</h2>
+          </div>
+          <span className="text-label-12-mono text-subtle">tam</span>
         </div>
-        <div className="space-y-2">
+        <div className="divide-y divide-border">
           {[
-            { cmd: "tam train", desc: "Train a model" },
-            { cmd: "tam client", desc: "Generate a client library" },
-            { cmd: "tam studio", desc: "Launch this dashboard" },
+            { command: "tam train --data <dataset-id>", description: "Train a model" },
+            { command: "tam models list", description: "List local models" },
+            { command: "tam client --model <model-id>", description: "Generate a client" },
+            { command: "tam studio", description: "Launch this dashboard" },
           ].map((item) => (
-            <div
-              key={item.cmd}
-              className="flex items-center gap-3 p-3 rounded-lg bg-surface-raised"
-            >
-              <Terminal className="w-4 h-4 text-accent shrink-0" />
-              <code className="font-mono text-sm text-foreground">
-                {item.cmd}
+            <div key={item.command} className="flex items-center gap-3 px-4 py-2.5">
+              <code className="min-w-0 flex-1 truncate text-label-12-mono text-foreground">
+                {item.command}
               </code>
-              <span className="text-xs text-muted ml-auto">{item.desc}</span>
+              <span className="hidden text-label-12 text-muted sm:block">
+                {item.description}
+              </span>
+              <CopyButton text={item.command} label="" />
             </div>
           ))}
         </div>
       </section>
 
-      {hfModalOpen && (
-        <div 
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm"
-          onClick={() => setHfModalOpen(false)}
+      {pullOpen ? (
+        <div
+          className="dialog-overlay fixed inset-0 z-[70] flex items-end justify-center bg-black/55 p-3 backdrop-blur-[2px] sm:items-center sm:p-6"
+          onMouseDown={() => {
+            setPullOpen(false);
+            setHfError(null);
+          }}
+          role="presentation"
         >
-          <div 
-            className="bg-surface border border-border rounded-lg shadow-xl w-full max-w-xl overflow-hidden flex flex-col"
-            onClick={(e) => e.stopPropagation()}
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pull-model-title"
+            className="dialog-content flex max-h-[82dvh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-border bg-surface-overlay shadow-[var(--shadow-overlay)]"
+            onMouseDown={(event) => event.stopPropagation()}
           >
-            <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-              <h2 className="text-sm font-medium">Pull from Hugging Face</h2>
-              <button
-                onClick={() => setHfModalOpen(false)}
-                className="text-muted hover:text-foreground transition-colors p-1"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            
-            <div className="p-4 space-y-4 bg-background max-h-[70vh] overflow-y-auto">
-              <div className="space-y-3">
-                <label className="text-sm font-medium">Hugging Face Model ID</label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={hfModelId}
-                    onChange={(e) => { setHfModelId(e.target.value); setHfError(null); }}
-                    placeholder="e.g. meta-llama/Llama-2-7b"
-                    disabled={hfPulling}
-                    className="flex-1 px-3 py-1.5 rounded-lg border border-border bg-background text-foreground text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors disabled:opacity-50"
-                  />
-                  <button
-                    onClick={handleHfPull}
-                    disabled={hfPulling || !hfModelId.trim() || !hfModelId.trim().includes("/")}
-                    className="px-3 py-1.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-                  >
-                    {hfPulling ? (
-                      <>
-                        <Spinner className="w-3.5 h-3.5 animate-spin" />
-                        Pulling...
-                      </>
-                    ) : (
-                      "Pull Model"
-                    )}
-                  </button>
-                </div>
-                {hfError && (
-                  <p className="text-xs text-danger">{hfError}</p>
-                )}
-                <p className="text-xs text-muted">
-                  Download any public Hugging Face model to ~/.tam/models/.
+            <div className="flex items-start justify-between gap-4 border-b border-border px-4 py-3.5">
+              <div>
+                <h2 id="pull-model-title" className="text-heading-16 text-foreground">
+                  Pull from Hugging Face
+                </h2>
+                <p className="mt-0.5 text-copy-12 text-muted">
+                  Download a public model into ~/.tam/models.
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPullOpen(false);
+                  setHfError(null);
+                }}
+                className="icon-btn"
+                aria-label="Close"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-medium text-muted">Free Models (no API key)</p>
-                  <a
-                    href="https://huggingface.co/models?sort=downloads"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-[11px] text-accent hover:underline"
-                  >
-                    Browse Hugging Face
-                    <ArrowUpRight className="w-3 h-3" />
-                  </a>
-                </div>
-                <div className="grid grid-cols-1 gap-1.5 max-h-56 overflow-y-auto pr-1">
-                  {[
-                    { id: "microsoft/DialoGPT-medium", name: "DialoGPT Medium", task: "conversational", desc: "Conversational AI, chat responses" },
-                    { id: "distilbert-base-uncased", name: "DistilBERT Uncased", task: "fill-mask", desc: "Fast NLP, embeddings, classification" },
-                    { id: "bert-base-uncased", name: "BERT Base Uncased", task: "fill-mask", desc: "General NLP, QA, classification" },
-                    { id: "gpt2", name: "GPT-2", task: "text-generation", desc: "Classic text generation baseline" },
-                    { id: "facebook/bart-large-mnli", name: "BART Large MNLI", task: "zero-shot-classification", desc: "Zero-shot text classification" },
-                    { id: "sentence-transformers/all-MiniLM-L6-v2", name: "MiniLM L6 v2", task: "sentence-similarity", desc: "Fast sentence embeddings" },
-                    { id: "google/vit-base-patch16-224", name: "ViT Base (ImageNet)", task: "image-classification", desc: "Vision Transformer, 224px" },
-                    { id: "xlm-roberta-base", name: "XLM-RoBERTa Base", task: "fill-mask", desc: "Multilingual NLP (100+ languages)" },
-                    { id: "t5-small", name: "T5 Small", task: "text2text-generation", desc: "Text-to-text, translation, summarization" },
-                    { id: "rinna/japanese-gpt2-medium", name: "GPT-2 Medium (JP)", task: "text-generation", desc: "Japanese text generation" },
-                  ].map((m) => (
-                    <button
-                      key={m.id}
-                      onClick={() => { setHfModelId(m.id); setHfError(null); }}
-                      className={`flex items-center justify-between p-2 rounded-lg border text-left transition-colors ${
-                        hfModelId === m.id
-                          ? "border-accent bg-accent/5"
-                          : "border-border hover:border-accent/30 hover:bg-surface-raised"
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-medium truncate">{m.name}</p>
-                        <p className="text-[10px] text-muted truncate">{m.desc}</p>
-                      </div>
-                      <span className="shrink-0 text-[10px] text-muted bg-surface-raised px-1.5 py-0.5 rounded border border-border ml-2 font-mono">
-                        {m.task}
-                      </span>
-                    </button>
-                  ))}
-                </div>
+            <div className="space-y-3 border-b border-border p-4">
+              <label className="field-label" htmlFor="hf-model">
+                Hugging Face model ID
+              </label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  id="hf-model"
+                  type="text"
+                  value={hfModelId}
+                  onChange={(event) => {
+                    setHfModelId(event.target.value);
+                    setHfError(null);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") pullModel(hfModelId);
+                  }}
+                  placeholder="e.g. google/vit-base-patch16-224"
+                  disabled={hfPulling}
+                  autoFocus
+                  className="field flex-1 font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() => pullModel(hfModelId)}
+                  disabled={hfPulling || !hfModelId.trim() || !hfModelId.includes("/")}
+                  className="btn btn-primary"
+                >
+                  {hfPulling ? (
+                    <Spinner className="size-3.5 animate-spin" />
+                  ) : (
+                    <Download className="size-3.5" />
+                  )}
+                  Pull model
+                </button>
+              </div>
+              {hfError ? <p className="text-copy-13 text-danger">{hfError}</p> : null}
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto p-3">
+              <div className="flex items-center justify-between px-1 pb-2">
+                <p className="text-label-12 text-muted">Popular models</p>
+                <a
+                  href="https://huggingface.co/models?sort=downloads"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1 text-label-12 text-accent hover:underline"
+                >
+                  Browse all
+                  <ArrowUpRight className="size-3" />
+                </a>
               </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-medium text-muted">Synthetic / Training-Ready</p>
-                  <a
-                    href="https://huggingface.co/models?pipeline_tag=text-classification&sort=downloads"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-[11px] text-accent hover:underline"
+              <div className="overflow-hidden rounded-md border border-border">
+                {hfModels.map((model) => (
+                  <button
+                    key={model.id}
+                    type="button"
+                    disabled={hfPulling}
+                    onClick={() => {
+                      setHfModelId(model.id);
+                      setHfError(null);
+                    }}
+                    className={
+                      hfModelId === model.id
+                        ? "flex w-full items-center gap-3 border-b border-border bg-accent-soft px-3 py-2.5 text-left last:border-b-0"
+                        : "flex w-full items-center gap-3 border-b border-border px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-surface-raised"
+                    }
                   >
-                    Browse more
-                    <ArrowUpRight className="w-3 h-3" />
-                  </a>
-                </div>
-                <div className="grid grid-cols-1 gap-1.5 max-h-56 overflow-y-auto pr-1">
-                  {[
-                    { id: "cardiffnlp/twitter-roberta-base-sentiment-latest", name: "Twitter RoBERTa Sentiment", task: "text-classification", desc: "Sentiment analysis on tweets" },
-                    { id: "nlptown/bert-base-multilingual-uncased-sentiment", name: "Multilingual Sentiment", task: "text-classification", desc: "5-star multilingual review sentiment" },
-                    { id: "finiteautomata/bertweet-base-sentiment-analysis", name: "BERTweet Sentiment", task: "text-classification", desc: "Tweet sentiment analysis" },
-                    { id: "j-hartmann/sentiment-roberta-large-english", name: "RoBERTa Large Sentiment", task: "text-classification", desc: "3-class sentiment (pos/neu/neg)" },
-                    { id: "MLOps-Platform/distilbert-base-uncased-finetuned-sst-2-english", name: "DistilBERT SST-2", task: "text-classification", desc: "SST-2 fine-tuned sentiment" },
-                    { id: "textattack/roberta-base-ag-news", name: "RoBERTa AG News", task: "text-classification", desc: "4-class news topic classification" },
-                    { id: "MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7", name: "mDeBERTa NLI", task: "zero-shot-classification", desc: "Multilingual NLI zero-shot" },
-                    { id: "Maite89/finbert-tone-financial-sentiment", name: "FinBERT Tone", task: "text-classification", desc: "Financial news sentiment" },
-                    { id: "lakshyakh93/deberta_finetuned_polarity", name: "DeBERTa Polarity", task: "text-classification", desc: "Review polarity detection" },
-                    { id: "hadalay/text-classification-model", name: "Custom Text Classifier", task: "text-classification", desc: "General text classification" },
-                    { id: "facebook/bart-large-cnn", name: "BART Large CNN", task: "summarization", desc: "Text summarization model" },
-                    { id: "google/pegasus-xsum", name: "Pegasus XSum", task: "summarization", desc: "Extreme summarization" },
-                    { id: "t5-base", name: "T5 Base", task: "text2text-generation", desc: "Text-to-text, translation, QA" },
-                    { id: "Helsinki-NLP/opus-mt-en-fr", name: "OPUS EN-FR", task: "translation", desc: "English to French translation" },
-                    { id: "Helsinki-NLP/opus-mt-fr-en", name: "OPUS FR-EN", task: "translation", desc: "French to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-de", name: "OPUS EN-DE", task: "translation", desc: "English to German translation" },
-                    { id: "Helsinki-NLP/opus-mt-de-en", name: "OPUS DE-EN", task: "translation", desc: "German to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-es", name: "OPUS EN-ES", task: "translation", desc: "English to Spanish translation" },
-                    { id: "Helsinki-NLP/opus-mt-es-en", name: "OPUS ES-EN", task: "translation", desc: "Spanish to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-ja", name: "OPUS EN-JA", task: "translation", desc: "English to Japanese translation" },
-                    { id: "Helsinki-NLP/opus-mt-ja-en", name: "OPUS JA-EN", task: "translation", desc: "Japanese to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-zh", name: "OPUS EN-ZH", task: "translation", desc: "English to Chinese translation" },
-                    { id: "Helsinki-NLP/opus-mt-zh-en", name: "OPUS ZH-EN", task: "translation", desc: "Chinese to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-ko", name: "OPUS EN-KO", task: "translation", desc: "English to Korean translation" },
-                    { id: "Helsinki-NLP/opus-mt-ko-en", name: "OPUS KO-EN", task: "translation", desc: "Korean to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-pt", name: "OPUS EN-PT", task: "translation", desc: "English to Portuguese translation" },
-                    { id: "Helsinki-NLP/opus-mt-pt-en", name: "OPUS PT-EN", task: "translation", desc: "Portuguese to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-ar", name: "OPUS EN-AR", task: "translation", desc: "English to Arabic translation" },
-                    { id: "Helsinki-NLP/opus-mt-ar-en", name: "OPUS AR-EN", task: "translation", desc: "Arabic to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-ru", name: "OPUS EN-RU", task: "translation", desc: "English to Russian translation" },
-                    { id: "Helsinki-NLP/opus-mt-ru-en", name: "OPUS RU-EN", task: "translation", desc: "Russian to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-tr", name: "OPUS EN-TR", task: "translation", desc: "English to Turkish translation" },
-                    { id: "Helsinki-NLP/opus-mt-tr-en", name: "OPUS TR-EN", task: "translation", desc: "Turkish to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-hi", name: "OPUS EN-HI", task: "translation", desc: "English to Hindi translation" },
-                    { id: "Helsinki-NLP/opus-mt-hi-en", name: "OPUS HI-EN", task: "translation", desc: "Hindi to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-it", name: "OPUS EN-IT", task: "translation", desc: "English to Italian translation" },
-                    { id: "Helsinki-NLP/opus-mt-it-en", name: "OPUS IT-EN", task: "translation", desc: "Italian to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-nl", name: "OPUS EN-NL", task: "translation", desc: "English to Dutch translation" },
-                    { id: "Helsinki-NLP/opus-mt-nl-en", name: "OPUS NL-EN", task: "translation", desc: "Dutch to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-pl", name: "OPUS EN-PL", task: "translation", desc: "English to Polish translation" },
-                    { id: "Helsinki-NLP/opus-mt-pl-en", name: "OPUS PL-EN", task: "translation", desc: "Polish to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-sv", name: "OPUS EN-SV", task: "translation", desc: "English to Swedish translation" },
-                    { id: "Helsinki-NLP/opus-mt-sv-en", name: "OPUS SV-EN", task: "translation", desc: "Swedish to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-vi", name: "OPUS EN-VI", task: "translation", desc: "English to Vietnamese translation" },
-                    { id: "Helsinki-NLP/opus-mt-vi-en", name: "OPUS VI-EN", task: "translation", desc: "Vietnamese to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-th", name: "OPUS EN-TH", task: "translation", desc: "English to Thai translation" },
-                    { id: "Helsinki-NLP/opus-mt-th-en", name: "OPUS TH-EN", task: "translation", desc: "Thai to English translation" },
-                    { id: "Helsinki-NLP/opus-mt-en-id", name: "OPUS EN-ID", task: "translation", desc: "English to Indonesian translation" },
-                    { id: "Helsinki-NLP/opus-mt-id-en", name: "OPUS ID-EN", task: "translation", desc: "Indonesian to English translation" },
-                  ].map((m) => (
-                    <button
-                      key={m.id}
-                      onClick={() => { setHfModelId(m.id); setHfError(null); }}
-                      className={`flex items-center justify-between p-2 rounded-lg border text-left transition-colors ${
-                        hfModelId === m.id
-                          ? "border-accent bg-accent/5"
-                          : "border-border hover:border-accent/30 hover:bg-surface-raised"
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-medium truncate">{m.name}</p>
-                        <p className="text-[10px] text-muted truncate">{m.desc}</p>
-                      </div>
-                      <span className="shrink-0 text-[10px] text-muted bg-surface-raised px-1.5 py-0.5 rounded border border-border ml-2 font-mono">
-                        {m.task}
-                      </span>
-                    </button>
-                  ))}
-                </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-label-13 text-foreground">{model.name}</p>
+                      <p className="mt-0.5 truncate text-label-12-mono text-subtle">
+                        {model.id}
+                      </p>
+                    </div>
+                    <TaskBadge task={model.task} />
+                    <CaretRight className="size-3.5 shrink-0 text-subtle" />
+                  </button>
+                ))}
               </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 border-t border-border bg-surface px-4 py-2.5">
+              <p className="text-label-12-mono text-subtle">
+                Public models only. No token required.
+              </p>
+              <button
+                type="button"
+                onClick={() => pullModel(hfModelId)}
+                disabled={hfPulling || !hfModelId.trim() || !hfModelId.includes("/")}
+                className="btn btn-primary btn-sm"
+              >
+                {hfPulling ? <Spinner className="size-3.5 animate-spin" /> : null}
+                Pull
+              </button>
             </div>
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
