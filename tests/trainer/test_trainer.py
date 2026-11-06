@@ -76,6 +76,31 @@ def test_metadata_on_disk():
     assert meta["label_map"]
 
 
+def test_hyperparameters_drive_the_training_run():
+    ds = _dataset("fruits.csv")
+    trainer = Trainer(
+        ds,
+        epochs=2,
+        batch_size=17,
+        lr=0.02,
+        optimizer="sgd",
+        optimizer_kwargs={"momentum": 0.8, "weight_decay": 0.03},
+        val_split=0.1,
+        test_split=0.2,
+        device="cpu",
+    )
+
+    trainer.train()
+
+    assert len(trainer.history["train_loss"]) == 2
+    assert trainer._test_loader.batch_size == 17
+    assert trainer.optimizer.param_groups[0]["lr"] == 0.02
+    assert trainer.optimizer.param_groups[0]["momentum"] == 0.8
+    assert trainer.optimizer.param_groups[0]["weight_decay"] == 0.03
+    assert trainer.split["val_fraction"] == 0.1
+    assert trainer.split["test_fraction"] == 0.2
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for fn in fns:

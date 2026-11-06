@@ -402,7 +402,7 @@ export default function DatasetsPage() {
                 <p className="text-xs text-danger">{urlError}</p>
               )}
               <p className="text-xs text-muted">
-                Use a public, direct-download URL for a supported file or archive.
+                Use a public direct-download URL for a supported file or archive. Kaggle has a separate import option.
               </p>
 
               {/* URL Recommendations */}

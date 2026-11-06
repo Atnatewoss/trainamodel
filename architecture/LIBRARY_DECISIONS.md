@@ -5,6 +5,7 @@ This record keeps dependency decisions reviewable. A library is added only when 
 | Area | Decision | Status | Reason |
 | --- | --- | --- | --- |
 | Tabular ingestion | Polars | Adopted | Fast local reads for CSV, TSV, JSONL, and Parquet. |
+| Direct dataset links | Pooch | Adopted | Caches HTTP/FTP downloads through a maintained data-download utility. tam retains a size limit and validates archives before training. |
 | Large dataset previews | DuckDB | Adopted | Read-only, bounded SQL runs directly against source files. |
 | Studio assistant UI | assistant-ui with Vercel AI SDK | Adopted | Provides streamed React chat with an explicit browser-session BYOK boundary. |
 | Image loading and training | Pillow and PyTorch | Adopted | Maintained local image decoding with a small trainable baseline. |
