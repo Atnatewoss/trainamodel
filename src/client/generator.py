@@ -23,17 +23,18 @@ def generate_python_client(model_dir: str | Path, output_path: str | Path | None
     with open(meta_path) as f:
         metadata = json.load(f)
 
-    task_type = metadata.get("task_type", "regression")
     model_name = metadata.get("dataset_name", "model")
-    model_path = str(model_dir)
-    example_input = _generate_example_input(metadata)
+    code = f'''"""Generated tam Python client for {model_name}."""
 
-    from src.client.templates.python.template import PYTHON_TEMPLATE
+from src.client.base import TAMModel
 
-    code = PYTHON_TEMPLATE.replace("{{ model_name }}", model_name)
-    code = code.replace("{{ model_path }}", model_path)
-    code = code.replace("{{ example_input }}", example_input)
-    code = code.replace("{{ task_type }}", task_type)
+MODEL_DIR = {str(model_dir)!r}
+
+
+def load_model() -> TAMModel:
+    """Load this model from its generated model directory."""
+    return TAMModel.load(MODEL_DIR)
+'''
 
     if output_path:
         output_path = Path(output_path)
@@ -64,10 +65,33 @@ def generate_typescript_client(model_dir: str | Path, output_path: str | Path | 
         metadata = json.load(f)
 
     model_name = metadata.get("dataset_name", "model")
+    model_id = model_dir.name
+    fields = metadata.get("feature_columns") or []
+    feature_lines = "\n".join(f"  {field}: number;" for field in fields) or "  [key: string]: number;"
+    code = f'''/** Generated tam TypeScript HTTP client for {model_name}. */
+export interface {model_name.title().replace(" ", "")}Input {{
+{feature_lines}
+}}
 
-    from src.client.templates.typescript.template import TYPESCRIPT_TEMPLATE
+export interface PredictionResult {{
+  prediction: string | number;
+  confidence?: number;
+}}
 
-    code = TYPESCRIPT_TEMPLATE.replace("{{ model_name }}", model_name)
+export class TAMClient {{
+  constructor(private readonly baseUrl = "http://127.0.0.1:8000") {{}}
+
+  async predict(input: {model_name.title().replace(" ", "")}Input): Promise<PredictionResult> {{
+    const response = await fetch(`${{this.baseUrl}}/models/{model_id}/predict`, {{
+      method: "POST",
+      headers: {{ "content-type": "application/json" }},
+      body: JSON.stringify(input),
+    }});
+    if (!response.ok) throw new Error(`tam prediction failed: ${{response.status}}`);
+    return response.json() as Promise<PredictionResult>;
+  }}
+}}
+'''
 
     if output_path:
         output_path = Path(output_path)

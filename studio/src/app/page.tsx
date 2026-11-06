@@ -1,262 +1,371 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  Database,
-  Train,
-  Package,
+  ArrowRight,
   ArrowUpRight,
-  CheckCircle,
-  Spinner,
-  Play,
-  Table,
-  Hash,
+  Cube,
+  Database,
+  Package,
+  Plus,
+  Train,
 } from "@phosphor-icons/react";
+import { API_BASE, datasets as datasetApi, health, models as modelApi } from "@/lib/api";
+import type { DatasetInfo, ModelSummary } from "@/lib/types";
+import { formatNumber, testMetric } from "@/lib/model";
+import { formatShortDate } from "@/lib/dates";
+import {
+  EmptyState,
+  PageHeader,
+  PageSkeleton,
+  StatStrip,
+  TaskBadge,
+} from "@/components/ui";
 
-interface DatasetInfo {
-  id: string;
-  name: string;
-  filename: string;
-  rows: number | null;
-  type: "sample" | "loaded";
-  task: string | null;
-  size: string;
-  columns: string[];
-}
+type ApiState = "checking" | "online" | "offline";
 
 export default function OverviewPage() {
-  const [samples, setSamples] = useState<DatasetInfo[]>([]);
-  const [loaded, setLoaded] = useState<DatasetInfo[]>([]);
-  const [loadingDataset, setLoadingDataset] = useState<string | null>(null);
+  const [datasets, setDatasets] = useState<DatasetInfo[]>([]);
+  const [models, setModels] = useState<ModelSummary[]>([]);
+  const [apiState, setApiState] = useState<ApiState>("checking");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    import("@/lib/api").then(({ datasets }) =>
-      datasets.list().then((data: any) => {
-        setSamples(data.datasets || []);
-        setLoaded(data.datasets || []);
+    let cancelled = false;
+
+    Promise.allSettled([datasetApi.list(), modelApi.list(), health.check()])
+      .then(([datasetResult, modelResult, healthResult]) => {
+        if (cancelled) return;
+        if (datasetResult.status === "fulfilled") {
+          setDatasets(datasetResult.value.datasets);
+        }
+        if (modelResult.status === "fulfilled") {
+          setModels(modelResult.value.models);
+        }
+        setApiState(healthResult.status === "fulfilled" ? "online" : "offline");
+
+        if (datasetResult.status === "rejected" && modelResult.status === "rejected") {
+          setError("The API is not reachable. Start it with `tam server` and refresh.");
+        }
       })
-    ).catch(() => {});
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const totalDatasets = samples.length + loaded.length;
+  const totalRows = useMemo(
+    () => datasets.reduce((sum, dataset) => sum + (dataset.rows || 0), 0),
+    [datasets],
+  );
 
-  function handleLoadDataset(dataset: DatasetInfo) {
-    setLoadingDataset(dataset.id);
-    setTimeout(() => {
-      setLoaded((prev) => [...prev, { ...dataset, type: "loaded" as const }]);
-      setSamples((prev) => prev.filter((s) => s.id !== dataset.id));
-      setLoadingDataset(null);
-    }, 1000);
-  }
+  const recentModels = useMemo(
+    () =>
+      [...models]
+        .sort(
+          (a, b) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+        )
+        .slice(0, 5),
+    [models],
+  );
+
+  const latestDataset = useMemo(
+    () =>
+      [...datasets].sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      )[0],
+    [datasets],
+  );
+
+  if (loading) return <PageSkeleton />;
+
+  const nextStep = !datasets.length
+    ? {
+        title: "Add your first dataset",
+        description: "Upload a file, import from a URL, or pull a dataset from Kaggle.",
+        href: "/datasets",
+        label: "Add dataset",
+      }
+    : !models.length
+      ? {
+          title: "Train a model",
+          description: "Pick a dataset, choose a task, and run a local training job.",
+          href: "/training",
+          label: "Open training",
+        }
+      : {
+          title: "Inspect the newest model",
+          description: "Review metrics, training curves, and generated client snippets.",
+          href: `/models/${recentModels[0]?.id || ""}`,
+          label: "Open model",
+        };
 
   return (
-    <div className="p-4 lg:p-5 max-w-6xl space-y-5">
-      <header>
-        <h1 className="text-lg font-semibold tracking-tight">Overview</h1>
-        <p className="text-muted text-sm mt-1">
-          Your ML training dashboard.
-        </p>
-      </header>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="rounded-lg border border-border bg-surface p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-muted">Datasets</span>
-            <div className="w-8 h-8 rounded-lg bg-accent/10 flex items-center justify-center">
-              <Database weight="fill" className="w-4 h-4 text-accent" />
-            </div>
-          </div>
-          <p className="text-3xl font-semibold mt-3 tracking-tight">
-            {totalDatasets}
-          </p>
-        </div>
-        <div className="rounded-lg border border-border bg-surface p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-muted">Models</span>
-            <div className="w-8 h-8 rounded-lg bg-warning/10 flex items-center justify-center">
-              <Package weight="fill" className="w-4 h-4 text-warning" />
-            </div>
-          </div>
-          <p className="text-3xl font-semibold mt-3 tracking-tight">
-            <Link href="/models" className="hover:text-accent transition-colors">
-              View all
+    <div className="page space-y-6">
+      <PageHeader
+        title="Overview"
+        description="Everything on this machine, at a glance. Datasets, trained models, and the API that connects them."
+        actions={
+          <>
+            <Link href="/datasets" className="btn btn-secondary">
+              <Plus className="size-4" />
+              Add dataset
             </Link>
-          </p>
-        </div>
-        <div className="rounded-lg border border-border bg-surface p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-muted">Quick Actions</span>
-            <div className="w-8 h-8 rounded-lg bg-success/10 flex items-center justify-center">
-              <Train weight="fill" className="w-4 h-4 text-success" />
-            </div>
-          </div>
-          <div className="mt-3 flex gap-2">
-            <Link
-              href="/training"
-              className="text-xs font-medium text-accent hover:underline"
-            >
+            <Link href="/training" className="btn btn-primary">
+              <Train className="size-4" />
               Train model
             </Link>
-            <span className="text-muted">·</span>
-            <Link
-              href="/datasets"
-              className="text-xs font-medium text-accent hover:underline"
-            >
-              Add data
-            </Link>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
-      {samples.length > 0 && (
-        <section className="rounded-lg border border-border bg-surface">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-            <div>
-              <h2 className="text-sm font-medium">Try a Sample Dataset</h2>
-              <p className="text-xs text-muted mt-0.5">
-                Click to load instantly. No setup required.
-              </p>
-            </div>
-            <Link
-              href="/datasets"
-              className="text-xs text-muted hover:text-foreground transition-colors"
-            >
-              View all datasets
-            </Link>
-          </div>
-          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {samples.slice(0, 6).map((ds) => (
-              <button
-                key={ds.id}
-                onClick={() => handleLoadDataset(ds)}
-                disabled={loadingDataset === ds.id}
-                className={`text-left p-4 rounded-lg border transition-all ${
-                  loadingDataset === ds.id
-                    ? "border-accent bg-accent/5 cursor-wait"
-                    : "border-border hover:border-accent/40 hover:bg-accent/5"
-                }`}
+      {error ? (
+        <div className="panel border-danger/30 bg-danger-soft px-4 py-3 text-copy-13 text-danger">
+          {error}
+        </div>
+      ) : null}
+
+      <StatStrip
+        items={[
+          {
+            label: "Datasets",
+            value: formatNumber(datasets.length),
+            detail: latestDataset ? `latest: ${latestDataset.name}` : "none yet",
+          },
+          {
+            label: "Models",
+            value: formatNumber(models.length),
+            detail: models.length ? "ready for inference" : "none yet",
+          },
+          {
+            label: "Rows",
+            value: totalRows ? totalRows.toLocaleString() : "0",
+            detail: "across all datasets",
+          },
+          {
+            label: "API",
+            value: apiState === "online" ? "Online" : apiState === "offline" ? "Offline" : "Checking",
+            detail: API_BASE.replace(/^https?:\/\//, ""),
+          },
+        ]}
+      />
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="space-y-4 lg:col-span-2">
+          <section className="panel overflow-hidden">
+            <div className="panel-header">
+              <div>
+                <h2 className="text-heading-16 text-foreground">Recent models</h2>
+                <p className="mt-0.5 text-copy-12 text-muted">
+                  The latest runs on this machine.
+                </p>
+              </div>
+              <Link
+                href="/models"
+                className="flex items-center gap-1 text-label-13 text-muted transition-colors hover:text-foreground"
               >
-                <div className="flex items-start justify-between">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="text-sm font-medium capitalize truncate">
-                      {ds.name}
-                    </h3>
-                    <p className="text-xs text-muted mt-1 font-mono truncate">
-                      {ds.filename}
-                    </p>
-                  </div>
-                  {loadingDataset === ds.id ? (
-                    <Spinner className="w-4 h-4 text-accent animate-spin shrink-0" />
-                  ) : (
-                    <Play weight="fill" className="w-4 h-4 text-accent opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-                  )}
-                </div>
-                <div className="flex items-center gap-3 mt-3 text-xs text-muted">
-                  <span className="flex items-center gap-1">
-                    <Table className="w-3 h-3" />
-                    {ds.rows?.toLocaleString() ?? "?"} rows
-                  </span>
-                  {ds.task && (
-                    <span className="flex items-center gap-1">
-                      <Hash className="w-3 h-3" />
-                      {ds.task}
-                    </span>
-                  )}
-                  <span>{ds.size}</span>
-                </div>
-              </button>
-            ))}
-          </div>
-          {samples.length > 6 && (
-            <div className="px-4 pb-4">
+                All models
+                <ArrowRight className="size-3.5" />
+              </Link>
+            </div>
+
+            {recentModels.length === 0 ? (
+              <EmptyState
+                icon={<Package className="size-5" />}
+                title="No trained models"
+                description="Finish a training run to see its metrics and generated clients here."
+                action={
+                  <Link href="/training" className="btn btn-primary">
+                    <Train className="size-4" />
+                    Start training
+                  </Link>
+                }
+              />
+            ) : (
+              <div>
+                {recentModels.map((model) => {
+                  const metric = testMetric(model.test);
+                  return (
+                    <Link
+                      key={model.id}
+                      href={`/models/${model.id}`}
+                      className="row-link grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_120px_110px_auto]"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-label-13 capitalize text-foreground">
+                            {model.name}
+                          </span>
+                          <TaskBadge task={model.task} />
+                        </div>
+                        <p className="mt-0.5 truncate text-label-12-mono text-subtle">
+                          {model.id}
+                        </p>
+                      </div>
+                      <div className="hidden sm:block">
+                        <p className="text-label-12 text-muted">{metric.label}</p>
+                        <p className="text-label-13-mono text-foreground">
+                          {metric.value}
+                        </p>
+                      </div>
+                      <div className="hidden sm:block">
+                        <p className="text-label-12 text-muted">Trained</p>
+                        <p className="text-label-12-mono text-muted">
+                          {formatShortDate(model.createdAt)}
+                        </p>
+                      </div>
+                      <ArrowUpRight className="size-4 text-subtle" />
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <section className="panel overflow-hidden">
+            <div className="panel-header">
+              <div>
+                <h2 className="text-heading-16 text-foreground">Datasets</h2>
+                <p className="mt-0.5 text-copy-12 text-muted">
+                  Everything available for training.
+                </p>
+              </div>
               <Link
                 href="/datasets"
-                className="text-xs text-accent hover:underline"
+                className="flex items-center gap-1 text-label-13 text-muted transition-colors hover:text-foreground"
               >
-                +{samples.length - 6} more sample datasets
+                Manage
+                <ArrowRight className="size-3.5" />
               </Link>
             </div>
-          )}
-        </section>
-      )}
 
-      {loaded.length > 0 && (
-        <section className="rounded-lg border border-border bg-surface">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-            <h2 className="text-sm font-medium">Loaded Datasets</h2>
-            <Link
-              href="/datasets"
-              className="text-xs text-muted hover:text-foreground transition-colors"
-            >
-              Manage
-            </Link>
-          </div>
-          <div className="divide-y divide-border">
-            {loaded.slice(0, 5).map((ds) => (
-              <Link
-                key={ds.id}
-                href={`/datasets/${ds.id}`}
-                className="flex items-center gap-3 px-5 py-3 hover:bg-surface-raised transition-colors"
-              >
-                <CheckCircle weight="fill" className="w-4 h-4 text-success shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium capitalize truncate">{ds.name}</p>
-                  <p className="text-xs text-muted font-mono truncate">{ds.filename}</p>
-                </div>
-                <span className="text-xs text-muted shrink-0">
-                  {ds.rows?.toLocaleString() ?? "?"} rows
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section className="rounded-lg border border-border bg-surface p-5">
-        <h2 className="text-sm font-medium mb-4">Quick Start</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <Link
-            href="/datasets"
-            className="group flex items-center gap-3 p-4 rounded-lg border border-border hover:border-accent/40 hover:bg-accent/5 transition-colors"
-          >
-            <Database className="w-5 h-5 text-accent" />
-            <div className="flex-1">
-              <p className="text-sm font-medium">Add Dataset</p>
-              <p className="text-xs text-muted mt-0.5">
-                Upload, URL, or Kaggle
-              </p>
-            </div>
-            <ArrowUpRight className="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
-          </Link>
-          <Link
-            href="/training"
-            className="group flex items-center gap-3 p-4 rounded-lg border border-border hover:border-accent/40 hover:bg-accent/5 transition-colors"
-          >
-            <Train className="w-5 h-5 text-success" />
-            <div className="flex-1">
-              <p className="text-sm font-medium">Train Model</p>
-              <p className="text-xs text-muted mt-0.5">
-                Auto-detect task type
-              </p>
-            </div>
-            <ArrowUpRight className="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
-          </Link>
-          <Link
-            href="/models"
-            className="group flex items-center gap-3 p-4 rounded-lg border border-border hover:border-accent/40 hover:bg-accent/5 transition-colors"
-          >
-            <Package className="w-5 h-5 text-warning" />
-            <div className="flex-1">
-              <p className="text-sm font-medium">Get Client</p>
-              <p className="text-xs text-muted mt-0.5">
-                Python + TypeScript
-              </p>
-            </div>
-            <ArrowUpRight className="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
-          </Link>
+            {datasets.length === 0 ? (
+              <EmptyState
+                icon={<Database className="size-5" />}
+                title="No datasets yet"
+                description="Upload a CSV, import a URL, or use the Kaggle importer."
+                action={
+                  <Link href="/datasets" className="btn btn-primary">
+                    <Plus className="size-4" />
+                    Add dataset
+                  </Link>
+                }
+              />
+            ) : (
+              <div>
+                {datasets.slice(0, 5).map((dataset) => (
+                  <Link
+                    key={dataset.id}
+                    href={`/datasets/${dataset.id}`}
+                    className="row-link grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_110px_90px_auto]"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-label-13 capitalize text-foreground">
+                        {dataset.name}
+                      </p>
+                      <p className="mt-0.5 truncate text-label-12-mono text-subtle">
+                        {dataset.filename || dataset.sourcePath}
+                      </p>
+                    </div>
+                    <div className="hidden sm:block">
+                      <p className="text-label-12 text-muted">Rows</p>
+                      <p className="text-label-13-mono text-foreground">
+                        {formatNumber(dataset.rows)}
+                      </p>
+                    </div>
+                    <div className="hidden sm:block">
+                      <p className="text-label-12 text-muted">Size</p>
+                      <p className="text-label-12-mono text-muted">{dataset.size}</p>
+                    </div>
+                    <ArrowUpRight className="size-4 text-subtle" />
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
-      </section>
+
+        <div className="space-y-4">
+          <section className="panel p-4">
+            <p className="text-label-12 text-muted">Next step</p>
+            <h2 className="mt-1.5 text-heading-16 text-foreground">
+              {nextStep.title}
+            </h2>
+            <p className="mt-1 text-copy-13 text-muted">{nextStep.description}</p>
+            <Link href={nextStep.href} className="btn btn-primary mt-4 w-full">
+              {nextStep.label}
+              <ArrowRight className="size-4" />
+            </Link>
+          </section>
+
+          <section className="panel p-4">
+            <div className="flex items-center justify-between">
+              <p className="text-label-12 text-muted">Environment</p>
+              <span className="chip">
+                <span
+                  className={
+                    apiState === "online"
+                      ? "size-1.5 rounded-full bg-success"
+                      : apiState === "offline"
+                        ? "size-1.5 rounded-full bg-danger"
+                        : "size-1.5 rounded-full bg-warning"
+                  }
+                />
+                {apiState}
+              </span>
+            </div>
+            <dl className="mt-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-copy-13 text-muted">API endpoint</dt>
+                <dd className="truncate text-label-12-mono text-foreground">
+                  {API_BASE.replace(/^https?:\/\//, "")}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-copy-13 text-muted">Datasets</dt>
+                <dd className="text-label-12-mono text-foreground">~/.tam/datasets</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-copy-13 text-muted">Models</dt>
+                <dd className="text-label-12-mono text-foreground">~/.tam/models</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section className="panel overflow-hidden">
+            <div className="panel-header">
+              <h2 className="text-heading-14 text-foreground">Shortcuts</h2>
+            </div>
+            <div className="divide-y divide-border">
+              {[
+                { href: "/models", label: "Inspect models", icon: Cube },
+                { href: "/training", label: "Configure a run", icon: Train },
+                { href: "/settings", label: "Connection settings", icon: Package },
+              ].map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="flex items-center gap-2.5 px-4 py-2.5 text-label-13 text-muted transition-colors hover:bg-surface-raised hover:text-foreground"
+                  >
+                    <Icon className="size-4" />
+                    <span className="flex-1">{item.label}</span>
+                    <ArrowUpRight className="size-3.5 text-subtle" />
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

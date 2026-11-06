@@ -9,6 +9,7 @@ Saves to ~/.tam/models/hf_<model_name>/ and emits TAM_RESULT <json> on stdout.
 
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 TAM_DIR = Path.home() / ".tam" / "models"
@@ -83,6 +84,29 @@ def main() -> int:
         for tag in result["tags"]:
             if tag.startswith("library:"):
                 result["library_name"] = tag.split(":", 1)[1]
+
+    metadata = {
+        "id": f"hf_{safe_name}",
+        "dataset_name": model_id,
+        "task_type": result["pipeline_tag"] or "unknown",
+        "model_class": result["library_name"] or "HuggingFaceModel",
+        "target_column": "",
+        "num_features": 0,
+        "num_classes": 0,
+        "label_map": {},
+        "epochs": 0,
+        "batch_size": 0,
+        "lr": 0,
+        "optimizer": "",
+        "optimizer_kwargs": {},
+        "split": {},
+        "device": "",
+        "history": {},
+        "test": {},
+        "created_at": datetime.now().isoformat(timespec="seconds"),
+        "hf_model_id": model_id,
+    }
+    (model_dir / "metadata.json").write_text(json.dumps(metadata, indent=2))
 
     print("\nTAM_RESULT " + json.dumps(result))
     return 0

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { Sidebar } from "@/components/sidebar";
+import { AppShell } from "@/components/app-shell";
 import { Providers } from "./providers";
 
 const geistSans = Geist({
@@ -14,21 +14,40 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const themeScript = `
+(function () {
+  try {
+    var stored = localStorage.getItem("tam-theme");
+    var theme = stored === "light" || stored === "dark"
+      ? stored
+      : window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
+    document.documentElement.dataset.theme = theme;
+  } catch (error) {
+    document.documentElement.dataset.theme = "dark";
+  }
+})();
+`;
+
 export const metadata: Metadata = {
   title: "TAM Studio",
-  description: "Train a model. Visualize. Deploy.",
+  description: "Train, inspect, and ship models from one local workspace.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body className="min-h-full">
         <Providers>
-          <Sidebar />
-          <main className="flex-1 overflow-auto">{children}</main>
+          <AppShell>{children}</AppShell>
         </Providers>
       </body>
     </html>

@@ -54,10 +54,11 @@ def get_dataset(dataset_id: str) -> dict:
         "id": meta.get("id", dataset_id),
         "name": meta.get("name", dataset_id),
         "path": meta.get("source_path", ""),
-        "columns": [c.get("name", "") for c in meta.get("columns", [])],
+        "columns": meta.get("columns", []),
         "num_rows": meta.get("num_rows"),
         "task_type": meta.get("task_type"),
         "size_bytes": meta.get("size_bytes", 0),
+        "created_at": meta.get("created_at", ""),
     }
 
 

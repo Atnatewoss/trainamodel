@@ -1,45 +1,54 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowRight,
+  Clock,
   Database,
-  Tag,
+  Hash,
   Spinner,
-  CheckCircle,
+  Table,
+  Tag,
   Train,
+  Trash,
 } from "@phosphor-icons/react";
+import { datasets as datasetApi } from "@/lib/api";
+import type { DatasetInfo } from "@/lib/types";
+import { formatNumber } from "@/lib/model";
+import { formatDate } from "@/lib/dates";
+import { errorMessage } from "@/lib/errors";
+import { useToast } from "@/components/toast/provider";
+import {
+  CopyButton,
+  EmptyState,
+  PageSkeleton,
+  StatStrip,
+  TaskBadge,
+} from "@/components/ui";
 
-interface DatasetInfo {
-  id: string;
-  name: string;
-  filename: string;
-  rows: number | null;
-  type: "sample" | "loaded";
-  task: string | null;
-  size: string;
-  columns: string[];
-}
-
-export default function DatasetDetailsPage() {
+export default function DatasetDetailPage() {
   const params = useParams();
   const id = params.id as string;
+  const router = useRouter();
+  const { toast } = useToast();
   const [dataset, setDataset] = useState<DatasetInfo | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/datasets")
-      .then((r) => r.json())
+    datasetApi
+      .get(id)
       .then((data) => {
-        if (cancelled) return;
-        const all = [...(data.loaded || []), ...(data.samples || [])];
-        const found = all.find((d: DatasetInfo) => d.id === id);
-        if (found) setDataset(found);
+        if (!cancelled) setDataset(data);
       })
-      .catch(() => {})
+      .catch((e: Error) => {
+        if (!cancelled) setError(e.message || "Could not load dataset.");
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -48,126 +57,228 @@ export default function DatasetDetailsPage() {
     };
   }, [id]);
 
-  if (loading) {
-    return (
-      <div className="p-4 lg:p-5 max-w-5xl space-y-5 flex items-center justify-center">
-        <Spinner className="w-5 h-5 text-accent animate-spin" />
-        <span className="text-sm text-muted">Loading dataset...</span>
-      </div>
-    );
+  async function handleDelete() {
+    if (!dataset || deleting) return;
+    if (
+      !window.confirm(
+        `Delete dataset "${dataset.name}"? Models trained on it are kept.`,
+      )
+    ) {
+      return;
+    }
+    setDeleting(true);
+    try {
+      await datasetApi.delete(dataset.id);
+      toast("Dataset deleted", "success");
+      router.push("/datasets");
+    } catch (e) {
+      toast(errorMessage(e, "Delete failed"), "error");
+      setDeleting(false);
+    }
   }
 
-  if (!dataset) {
+  if (loading) return <PageSkeleton />;
+
+  if (error || !dataset) {
     return (
-      <div className="p-4 lg:p-5 max-w-5xl space-y-5 text-center">
-        <Database className="w-10 h-10 text-muted mx-auto mb-3" />
-        <h1 className="text-lg font-medium">Dataset Not Found</h1>
-        <p className="text-sm text-muted">
-          The dataset &quot;{id}&quot; could not be found.
-        </p>
+      <div className="page space-y-6">
         <Link
           href="/datasets"
-          className="inline-flex items-center text-sm text-accent hover:underline mt-4"
+          className="inline-flex items-center gap-1.5 text-label-13 text-muted transition-colors hover:text-foreground"
         >
-          <ArrowLeft className="w-4 h-4 mr-1.5" /> Back to Datasets
+          <ArrowLeft className="size-4" />
+          Datasets
         </Link>
+        <section className="panel">
+          <EmptyState
+            icon={<Database className="size-5" />}
+            title="Dataset not found"
+            description={error || "This dataset may have been deleted."}
+            action={
+              <Link href="/datasets" className="btn btn-primary">
+                Back to datasets
+              </Link>
+            }
+          />
+        </section>
       </div>
     );
   }
 
   return (
-    <div className="p-4 lg:p-5 max-w-5xl space-y-5">
-      <Link
-        href="/datasets"
-        className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-foreground transition-colors"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        Back to datasets
-      </Link>
+    <div className="page space-y-6">
+      <header className="space-y-4">
+        <Link
+          href="/datasets"
+          className="inline-flex items-center gap-1.5 text-label-13 text-muted transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" />
+          Datasets
+        </Link>
 
-      <header className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight capitalize">
-            {dataset.name}
-          </h1>
-          <p className="text-muted text-sm mt-1 font-mono">{dataset.id}</p>
-        </div>
-        <div className="flex gap-2">
-          <Link
-            href={`/training?dataset=${dataset.id}`}
-            className="flex items-center gap-2 px-3 py-1.5 bg-accent text-white rounded-lg text-sm font-medium hover:bg-accent-hover transition-colors shadow-sm"
-          >
-            <Train weight="fill" className="w-4 h-4" />
-            Train Model
-          </Link>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="truncate text-heading-24 capitalize text-foreground">
+                {dataset.name}
+              </h1>
+              <TaskBadge task={dataset.task} />
+            </div>
+            <div className="mt-1.5 flex items-center gap-2">
+              <span className="text-label-12-mono text-subtle">{dataset.id}</span>
+              <CopyButton text={dataset.id} label="" />
+            </div>
+            <p className="mt-1 text-copy-13 text-muted">
+              {dataset.filename || dataset.sourcePath || "Local dataset"}
+            </p>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Link
+              href={`/training?dataset=${dataset.id}`}
+              className="btn btn-primary"
+            >
+              <Train className="size-4" />
+              Train model
+            </Link>
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={deleting}
+              className="btn btn-ghost text-danger hover:bg-danger-soft hover:text-danger"
+            >
+              {deleting ? (
+                <Spinner className="size-4 animate-spin" />
+              ) : (
+                <Trash className="size-4" />
+              )}
+              Delete
+            </button>
+          </div>
         </div>
       </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="space-y-4">
-          <section className="rounded-lg border border-border bg-surface p-4 space-y-3">
-            <h2 className="text-sm font-medium">Dataset Details</h2>
-            <div className="space-y-2">
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-muted">Filename</span>
-                <span className="font-mono text-xs">{dataset.filename}</span>
+      <StatStrip
+        items={[
+          {
+            label: "Rows",
+            value: formatNumber(dataset.rows),
+            detail: "in the source file",
+          },
+          {
+            label: "Columns",
+            value: formatNumber(dataset.columns.length),
+            detail: dataset.task ? `task: ${dataset.task}` : "schema inferred",
+          },
+          {
+            label: "Size",
+            value: dataset.size,
+            detail: "on disk",
+          },
+          {
+            label: "Added",
+            value: dataset.createdAt ? formatDate(dataset.createdAt).split(",")[0] : "-",
+            detail: dataset.createdAt ? "local import" : "unknown",
+          },
+        ]}
+      />
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <section className="panel overflow-hidden lg:col-span-2">
+          <div className="panel-header">
+            <div className="flex items-center gap-2">
+              <Table className="size-4 text-muted" />
+              <h2 className="text-heading-16 text-foreground">Schema</h2>
+            </div>
+            <span className="text-label-12-mono text-subtle">
+              {dataset.columns.length} columns
+            </span>
+          </div>
+
+          {dataset.columnDetails.length === 0 ? (
+            <EmptyState
+              icon={<Table className="size-5" />}
+              title="No schema available"
+              description="The importer could not infer column metadata for this file type."
+            />
+          ) : (
+            <div>
+              <div className="hidden grid-cols-[32px_minmax(0,1fr)_120px_90px] gap-3 border-b border-border px-4 py-2 text-label-12 text-subtle sm:grid">
+                <span>#</span>
+                <span>Column</span>
+                <span>Type</span>
+                <span>Unique</span>
               </div>
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-muted">Status</span>
-                {dataset.type === "loaded" ? (
-                  <span className="flex items-center gap-1 text-[11px] text-success bg-success/10 px-2 py-0.5 rounded-sm border border-success/20">
-                    <CheckCircle weight="fill" className="w-3 h-3" />
-                    Loaded
+              {dataset.columnDetails.map((column, index) => (
+                <div
+                  key={`${column.name}-${index}`}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-4 py-2.5 last:border-b-0 sm:grid-cols-[32px_minmax(0,1fr)_120px_90px]"
+                >
+                  <span className="hidden text-label-12-mono text-subtle sm:block">
+                    {String(index + 1).padStart(2, "0")}
                   </span>
-                ) : (
-                  <span className="text-[11px] text-muted bg-surface-raised px-2 py-0.5 rounded-sm border border-border">
-                    Sample
+                  <span className="truncate text-label-13 text-foreground">
+                    {column.name}
                   </span>
-                )}
-              </div>
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-muted">Size</span>
-                <span className="font-mono text-xs">{dataset.size}</span>
-              </div>
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-muted">Rows</span>
-                <span className="font-mono text-xs">
-                  {dataset.rows?.toLocaleString() ?? "Unknown"}
-                </span>
-              </div>
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-muted">Columns count</span>
-                <span className="font-mono text-xs">{dataset.columns.length}</span>
-              </div>
-              {dataset.task && (
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-muted">Suggested Task</span>
-                  <span className="capitalize text-xs flex items-center gap-1">
-                    <Tag className="w-3.5 h-3.5 text-accent" />
-                    {dataset.task}
+                  <span className="hidden text-label-12-mono text-muted sm:block">
+                    {column.dtype || "-"}
+                  </span>
+                  <span className="text-right text-label-12-mono text-muted sm:text-left">
+                    {column.unique_count !== undefined
+                      ? formatNumber(column.unique_count)
+                      : "-"}
                   </span>
                 </div>
-              )}
-            </div>
-          </section>
-        </div>
-
-        <div className="space-y-4">
-          <section className="rounded-lg border border-border bg-surface p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-medium">Columns</h2>
-              <span className="text-xs text-muted">{dataset.columns.length} features</span>
-            </div>
-            <div className="flex flex-wrap gap-1.5 max-h-64 overflow-y-auto pr-2">
-              {dataset.columns.map((col) => (
-                <span
-                  key={col}
-                  className="text-[11px] font-mono text-muted bg-surface-raised px-2 py-1 rounded"
-                >
-                  {col}
-                </span>
               ))}
             </div>
+          )}
+        </section>
+
+        <div className="space-y-4">
+          <section className="panel p-4">
+            <div className="flex items-center gap-2">
+              <Tag className="size-4 text-muted" />
+              <h2 className="text-heading-14 text-foreground">Training task</h2>
+            </div>
+            <p className="mt-2 text-copy-13 text-muted">
+              {dataset.task
+                ? `TAM detected this as a ${dataset.task.replace("_", " ")} dataset.`
+                : "No task was detected. Choose one in training."}
+            </p>
+            <Link
+              href={`/training?dataset=${dataset.id}`}
+              className="btn btn-secondary mt-3 w-full"
+            >
+              Configure a run
+              <ArrowRight className="size-4" />
+            </Link>
+          </section>
+
+          <section className="panel p-4">
+            <div className="flex items-center gap-2">
+              <Hash className="size-4 text-muted" />
+              <h2 className="text-heading-14 text-foreground">Source</h2>
+            </div>
+            <p className="mt-2 break-all text-label-12-mono text-muted">
+              {dataset.sourcePath || dataset.filename || "unknown"}
+            </p>
+            {dataset.sourcePath ? (
+              <CopyButton
+                text={dataset.sourcePath}
+                label="Copy source path"
+                className="mt-2"
+              />
+            ) : null}
+          </section>
+
+          <section className="panel p-4">
+            <div className="flex items-center gap-2">
+              <Clock className="size-4 text-muted" />
+              <h2 className="text-heading-14 text-foreground">Imported</h2>
+            </div>
+            <p className="mt-2 text-label-13 text-foreground">
+              {formatDate(dataset.createdAt)}
+            </p>
           </section>
         </div>
       </div>

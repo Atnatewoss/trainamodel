@@ -106,24 +106,27 @@ class TAMModel:
 
     def _validate_inputs(self, inputs: dict[str, Any]):
         """Validate that inputs contain required features."""
-        target_col = self._metadata.get("target_column")
-        label_map = self._metadata.get("label_map") or {}
-
-        for col in inputs:
-            if col == target_col:
-                continue
-            if col in label_map:
-                continue
+        required = self._metadata.get("feature_columns")
+        if not required:
+            return
+        missing = [name for name in required if name not in inputs]
+        extra = [name for name in inputs if name not in required]
+        if missing or extra:
+            parts = []
+            if missing:
+                parts.append(f"missing feature(s): {', '.join(missing)}")
+            if extra:
+                parts.append(f"unexpected feature(s): {', '.join(extra)}")
+            raise ValueError("Invalid prediction input: " + "; ".join(parts))
 
     def _prepare_input_tensor(self, inputs: dict[str, Any]) -> torch.Tensor:
         """Convert input dict to tensor."""
         label_map = self._metadata.get("label_map") or {}
-        target_col = self._metadata.get("target_column")
+        feature_columns = self._metadata.get("feature_columns")
 
         features = []
-        for col, val in inputs.items():
-            if col == target_col:
-                continue
+        for col in feature_columns or inputs:
+            val = inputs[col]
             if col in label_map and isinstance(val, str):
                 val = label_map[col].get(val, 0)
             features.append(float(val))

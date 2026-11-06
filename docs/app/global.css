@@ -1,0 +1,41 @@
+@import "tailwindcss";
+@import "@farming-labs/theme/threadline/css";
+
+/*
+ * Landing-page brand tokens. Scoped to variable names that the docs theme
+ * does not use, so the docs keep their own threadline palette.
+ */
+:root {
+  --paper: #f4efe6;
+  --ink: #1a1a17;
+  --muted: #6b675e;
+  --line: #d9d2c3;
+  --accent: #ff5a1f;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --paper: #141412;
+    --ink: #f4efe6;
+    --muted: #9a958a;
+    --line: #2a2926;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --paper: #141412;
+  --ink: #f4efe6;
+  --muted: #9a958a;
+  --line: #2a2926;
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --paper: #f4efe6;
+  --ink: #1a1a17;
+  --muted: #6b675e;
+  --line: #d9d2c3;
+  color-scheme: light;
+}

@@ -1,8 +1,17 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
- * TAM API Client - Studio talks to Python through this boundary
+ * TAM API client. Studio talks to the Python server through this boundary.
  */
 
-const API_BASE = process.env.TAM_API_URL || "http://localhost:8000";
+import type {
+  DatasetInfo,
+  ModelDetail,
+  ModelSplit,
+  ModelSummary,
+} from "./types";
+import { formatBytes, filenameFromPath } from "./model";
+
+export const API_BASE = process.env.TAM_API_URL || "http://localhost:8000";
 
 async function apiFetch(path: string, options?: RequestInit) {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -21,11 +30,102 @@ async function apiFetch(path: string, options?: RequestInit) {
   return res.json();
 }
 
-// Datasets API
-export const datasets = {
-  list: () => apiFetch("/datasets"),
+function normalizeColumns(columns: unknown): DatasetInfo["columnDetails"] {
+  if (!Array.isArray(columns)) return [];
+  return columns
+    .map((column) =>
+      typeof column === "string"
+        ? { name: column }
+        : {
+            name: (column as { name?: string })?.name || "",
+            dtype: (column as { dtype?: string })?.dtype,
+            nullable: (column as { nullable?: boolean })?.nullable,
+            unique_count: (column as { unique_count?: number })?.unique_count,
+          },
+    )
+    .filter((column) => Boolean(column.name));
+}
 
-  get: (id: string) => apiFetch(`/datasets/${id}`),
+function normalizeDataset(raw: any): DatasetInfo {
+  const sourcePath = raw.source_path || raw.path || "";
+  const sizeBytes = Number(raw.size_bytes || 0);
+  const columnDetails = normalizeColumns(raw.columns);
+  return {
+    id: raw.id,
+    name: raw.name || raw.id,
+    filename: raw.filename || filenameFromPath(sourcePath),
+    rows: raw.num_rows ?? raw.rows ?? null,
+    task: raw.task_type ?? raw.task ?? null,
+    size: raw.size || formatBytes(sizeBytes),
+    sizeBytes,
+    columns: columnDetails.map((column) => column.name),
+    columnDetails,
+    createdAt: raw.created_at || "",
+    sourcePath,
+  };
+}
+
+function normalizeSplit(split: any): ModelSplit {
+  return {
+    total: split?.total,
+    train: split?.train,
+    val: split?.val,
+    test: split?.test,
+    val_fraction: split?.val_fraction,
+    test_fraction: split?.test_fraction,
+  };
+}
+
+function normalizeModelSummary(raw: any): ModelSummary {
+  const sizeMb =
+    typeof raw.size_mb === "number"
+      ? raw.size_mb
+      : typeof raw.size_bytes === "number"
+        ? raw.size_bytes / (1024 * 1024)
+        : null;
+
+  return {
+    id: raw.id,
+    name: raw.name || raw.dataset_name || raw.id,
+    task: raw.task_type || raw.task || "unknown",
+    modelClass: raw.model_class || "",
+    optimizer: raw.optimizer || "",
+    epochs: raw.epochs ?? 0,
+    createdAt: raw.created_at || "",
+    targetColumn: raw.target_column || "",
+    test: raw.test || {},
+    split: normalizeSplit(raw.split),
+    numFeatures: raw.num_features ?? 0,
+    numClasses: raw.num_classes ?? 0,
+    sizeMb,
+    hasPlot: Boolean(raw.has_plot),
+  };
+}
+
+function normalizeModelDetail(raw: any): ModelDetail {
+  return {
+    ...normalizeModelSummary(raw),
+    datasetName: raw.dataset_name || raw.name || raw.id,
+    datasetId: raw.dataset_id || "",
+    device: raw.device || "",
+    batchSize: raw.batch_size ?? 0,
+    lr: raw.lr ?? 0,
+    optimizerKwargs: raw.optimizer_kwargs || {},
+    labelMap: raw.label_map || null,
+    history: raw.history || {},
+    modelPath: raw.model_path || `~/.tam/models/${raw.id}`,
+  };
+}
+
+export const datasets = {
+  list: async () => {
+    const data = await apiFetch("/datasets");
+    return {
+      datasets: ((data.datasets || []) as any[]).map(normalizeDataset),
+    };
+  },
+
+  get: async (id: string) => normalizeDataset(await apiFetch(`/datasets/${id}`)),
 
   delete: (id: string) =>
     apiFetch(`/datasets/${id}`, { method: "DELETE" }),
@@ -41,23 +141,27 @@ export const datasets = {
       const error = await res.json().catch(() => ({ detail: res.statusText }));
       throw new Error(error.detail || "Upload failed");
     }
-    return res.json();
+    const data = await res.json();
+    return { dataset: normalizeDataset(data.dataset) };
   },
 
-  importUrl: (url: string) =>
-    apiFetch("/datasets/url", {
+  importUrl: async (url: string) => {
+    const data = await apiFetch("/datasets/url", {
       method: "POST",
       body: JSON.stringify({ url }),
-    }),
+    });
+    return { dataset: normalizeDataset(data.dataset) };
+  },
 
-  importKaggle: (identifier: string) =>
-    apiFetch("/datasets/kaggle", {
+  importKaggle: async (identifier: string) => {
+    const data = await apiFetch("/datasets/kaggle", {
       method: "POST",
       body: JSON.stringify({ identifier }),
-    }),
+    });
+    return { dataset: normalizeDataset(data.dataset) };
+  },
 };
 
-// Training API
 export const training = {
   list: () => apiFetch("/training"),
 
@@ -74,6 +178,7 @@ export const training = {
     val_split?: number;
     test_split?: number;
     device?: string;
+    target?: string;
   }) =>
     apiFetch("/training", {
       method: "POST",
@@ -84,11 +189,16 @@ export const training = {
     apiFetch(`/training/${id}`, { method: "DELETE" }),
 };
 
-// Models API
 export const models = {
-  list: () => apiFetch("/models"),
+  list: async () => {
+    const data = await apiFetch("/models");
+    return {
+      models: ((data.models || []) as any[]).map(normalizeModelSummary),
+    };
+  },
 
-  get: (id: string) => apiFetch(`/models/${id}`),
+  get: async (id: string) =>
+    normalizeModelDetail(await apiFetch(`/models/${id}`)),
 
   predict: (id: string, inputs: Record<string, any>) =>
     apiFetch(`/models/${id}/predict`, {
@@ -108,7 +218,6 @@ export const models = {
     }),
 };
 
-// Health check
 export const health = {
   check: () => apiFetch("/health"),
 };
