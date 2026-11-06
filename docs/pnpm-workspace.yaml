@@ -1,0 +1,4 @@
+minimumReleaseAgeExclude:
+  - '@farming-labs/docs@0.2.143'
+  - '@farming-labs/next@0.2.143'
+  - '@farming-labs/theme@0.2.143'
