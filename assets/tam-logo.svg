@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 60" role="img" aria-label="tam">
+  <style>
+    .ink { stroke: #141412; }
+    .wordmark { fill: #141412; }
+    @media (prefers-color-scheme: dark) {
+      .ink { stroke: #F4EFE6; }
+      .wordmark { fill: #F4EFE6; }
+    }
+    .wordmark {
+      font-family: Geist, "Helvetica Neue", Helvetica, Arial, sans-serif;
+      font-size: 40px;
+      font-weight: 600;
+      letter-spacing: -0.035em;
+    }
+  </style>
+  <path
+    class="ink"
+    transform="translate(0 2)"
+    d="M4 4C12 4 16 40 30 47C38 51 46 52 56 52"
+    fill="none"
+    stroke-width="6"
+    stroke-linecap="round"
+  />
+  <circle cx="56" cy="54" r="6" fill="#FF5A1F" />
+  <text class="wordmark" x="78" y="45">tam</text>
+</svg>

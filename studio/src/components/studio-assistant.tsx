@@ -17,8 +17,8 @@ export function StudioAssistant({ variant = "page" }: { variant?: "page" | "pane
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <section className={`panel flex min-h-0 flex-1 flex-col overflow-hidden ${variant === "page" ? "min-h-[520px]" : "h-full"}`}>
-        <div className="panel-header">
+      <section className={`panel flex min-h-0 flex-col overflow-hidden ${variant === "page" ? "min-h-[520px] flex-1" : "h-full"}`}>
+        <div className={variant === "page" ? "panel-header" : "sr-only"}>
           <div className="flex items-center gap-2">
             <ChatCircleDots className="size-4 text-accent" weight="duotone" />
             <div>
@@ -30,9 +30,9 @@ export function StudioAssistant({ variant = "page" }: { variant?: "page" | "pane
         </div>
         {!apiKey ? <KeyForm onSave={setApiKey} /> : null}
         <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
-          <ThreadPrimitive.Viewport className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
+          <ThreadPrimitive.Viewport className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4">
             <ThreadPrimitive.Empty>
-              <div className="mx-auto flex max-w-md flex-col items-center py-16 text-center">
+              <div className="mx-auto flex max-w-md flex-col items-center py-10 text-center">
                 <ChatCircleDots className="size-8 text-accent" weight="duotone" />
                 <h2 className="mt-4 text-heading-20">Ask about this workspace</h2>
                 <p className="mt-2 text-copy-13 text-muted">Get help with supported data formats, local training, and generated clients.</p>

@@ -25,10 +25,12 @@ export function Topbar({
   onMenu,
   onCommand,
   onAssistant,
+  assistantOpen,
 }: {
   onMenu: () => void;
   onCommand: () => void;
   onAssistant: () => void;
+  assistantOpen: boolean;
 }) {
   const pathname = usePathname();
   const label = currentLabel(pathname);
@@ -67,7 +69,7 @@ export function Topbar({
           <span className="kbd hidden sm:inline-flex">K</span>
         </button>
 
-        <button type="button" onClick={onAssistant} className="icon-btn" aria-label="Open Studio assistant">
+        <button type="button" onClick={onAssistant} className="icon-btn" aria-label={assistantOpen ? "Close Studio assistant" : "Open Studio assistant"} aria-pressed={assistantOpen}>
           <ChatCircleDots className="size-4" />
         </button>
 
