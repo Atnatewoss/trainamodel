@@ -10,8 +10,12 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "torch>=2.0.0",
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "matplotlib>=3.7",
     "fastapi>=0.104.0",
     "uvicorn>=0.24.0",
+    "python-multipart>=0.0.9",
     "pydantic>=2.0.0",
     "structlog>=23.0.0",
 ]
@@ -24,6 +28,9 @@ dev = [
 
 [project.scripts]
 tam = "cli.main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src", "cli"]
 
 [tool.ruff]
 line-length = 120
