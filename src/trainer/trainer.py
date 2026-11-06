@@ -113,6 +113,7 @@ class Trainer:
                 "Training requires at least one numeric feature column."
             )
         X_raw = X_raw[numeric_cols]
+        self._feature_columns = numeric_cols
 
         X = torch.tensor(X_raw.values, dtype=torch.float32)
         is_classification = self._resolve_task(y_raw)
@@ -302,6 +303,7 @@ class Trainer:
             "task_type": self._task.value,
             "model_class": self.model.__class__.__name__,
             "num_features": self._num_features,
+            "feature_columns": self._feature_columns,
             "num_classes": self._num_classes,
             "target_column": self._target_name,
             "label_map": self._label_map,
