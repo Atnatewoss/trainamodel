@@ -1,65 +1,77 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import Image from "next/image";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowRight,
+  ChartLine,
+  Check,
+  CheckCircle,
   Cpu,
-  Cloud,
+  Database,
   Lightning,
   Play,
   Spinner,
-  CheckCircle,
+  Sparkle,
+  Tag,
+  Train,
   XCircle,
-  Database,
-  Gear,
-  Table,
-  Plus,
 } from "@phosphor-icons/react";
+import { datasets as datasetApi, training as trainingApi } from "@/lib/api";
+import type { DatasetInfo, RunResult } from "@/lib/types";
+import { formatNumber, formatTask, testMetric } from "@/lib/model";
+import { errorMessage } from "@/lib/errors";
 import { useToast } from "@/components/toast/provider";
+import {
+  EmptyState,
+  PageHeader,
+  PageSkeleton,
+  TaskBadge,
+} from "@/components/ui";
 
 type Device = "auto" | "cpu" | "cuda" | "mps";
-
-interface DatasetInfo {
-  id: string;
-  name: string;
-  filename: string;
-  rows: number | null;
-  type: "sample" | "loaded";
-  task: string | null;
-  size: string;
-  columns: string[];
-}
-
 type RunStatus = "running" | "done" | "failed";
+
 interface Run {
-  name: string;
+  id: string;
+  datasetName: string;
   task: string;
   device: string;
   optimizer: string;
   status: RunStatus;
-  summary?: {
-    split: Record<string, number>;
-    test: Record<string, number>;
-    model_path: string;
-  };
-  logs?: string;
+  summary?: RunResult["summary"];
   error?: string;
-  plotUrl?: string;
+  modelId?: string;
+  startedAt: string;
 }
 
 const taskTypes = [
-  { id: "auto", label: "Auto-detect", desc: "Let TAM figure it out" },
-  { id: "classification", label: "Classification", desc: "Discrete categories" },
-  { id: "regression", label: "Regression", desc: "Continuous values" },
-  { id: "image-classification", label: "Image Classification", desc: "Classify images" },
-  { id: "audio-classification", label: "Audio Classification", desc: "Classify audio" },
+  { id: "auto", label: "Auto-detect", desc: "Infer from the target column", icon: Sparkle },
+  { id: "classification", label: "Classification", desc: "Discrete categories", icon: Tag },
+  { id: "regression", label: "Regression", desc: "Continuous values", icon: ChartLine },
+];
+
+const devices = [
+  { id: "auto" as const, label: "Auto", icon: Lightning },
+  { id: "cpu" as const, label: "CPU", icon: Cpu },
+  { id: "cuda" as const, label: "CUDA", icon: Cpu },
+  { id: "mps" as const, label: "MPS", icon: Cpu },
 ];
 
 const optimizers = ["adam", "adamw", "sgd", "rmsprop", "adagrad", "adamax"];
 
+function splitPercent(value: number, total: number) {
+  if (!total) return 0;
+  return Math.max(0, Math.min(100, (value / total) * 100));
+}
+
 export default function TrainingPage() {
   const { toast } = useToast();
+  const [datasets, setDatasets] = useState<DatasetInfo[]>([]);
+  const [selectedId, setSelectedId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const [device, setDevice] = useState<Device>("auto");
   const [task, setTask] = useState("auto");
   const [epochs, setEpochs] = useState(10);
@@ -67,38 +79,45 @@ export default function TrainingPage() {
   const [lr, setLr] = useState(0.001);
   const [optimizer, setOptimizer] = useState("adam");
   const [momentum, setMomentum] = useState(0.9);
-  const [weightDecay, setWeightDecay] = useState(0.0);
+  const [weightDecay, setWeightDecay] = useState(0);
   const [valSplit, setValSplit] = useState(0.15);
   const [testSplit, setTestSplit] = useState(0.15);
 
-  const [samples, setSamples] = useState<DatasetInfo[]>([]);
-  const [loaded, setLoaded] = useState<DatasetInfo[]>([]);
-  const [selected, setSelected] = useState<DatasetInfo | null>(null);
-  const [runs, setRuns] = useState<Run[]>([]);
   const [training, setTraining] = useState(false);
-  const [logs, setLogs] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [runs, setRuns] = useState<Run[]>([]);
 
   useEffect(() => {
     let cancelled = false;
-    import("@/lib/api").then(({ datasets }) =>
-      datasets.list().then((data: any) => {
+    datasetApi
+      .list()
+      .then((data) => {
         if (cancelled) return;
-        setSamples(data.datasets || []);
-        setLoaded(data.datasets || []);
-        setSelected((prev) =>
-          prev ? prev : data.datasets?.[0] || null
-        );
+        setDatasets(data.datasets);
+        const requested =
+          typeof window !== "undefined"
+            ? new URLSearchParams(window.location.search).get("dataset")
+            : null;
+        const next =
+          data.datasets.find((dataset) => dataset.id === requested)?.id ||
+          data.datasets[0]?.id ||
+          "";
+        setSelectedId(next);
       })
-    ).catch(() => {});
+      .catch((e: Error) => {
+        if (!cancelled) setLoadError(e.message || "Could not load datasets.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const allDatasets = useMemo(
-    () => [...loaded, ...samples.map((d) => ({ ...d, type: "sample" as const }))],
-    [loaded, samples]
+  const selected = useMemo(
+    () => datasets.find((dataset) => dataset.id === selectedId) || null,
+    [datasets, selectedId],
   );
 
   const split = useMemo(() => {
@@ -121,32 +140,26 @@ export default function TrainingPage() {
 
   async function startTraining() {
     if (!selected || training) return;
-    setTraining(true);
-    setError(null);
-    setLogs("");
 
-    const run: Run = {
-      name: selected.name,
-      task: task,
-      device: device,
+    const runId = `${Date.now()}`;
+    const nextRun: Run = {
+      id: runId,
+      datasetName: selected.name,
+      task: task === "auto" ? selected.task || "auto" : task,
+      device,
       optimizer,
       status: "running",
+      startedAt: new Date().toISOString(),
     };
-    setRuns((prev) => [run, ...prev]);
 
-    let accumulated = "";
-    const setAccumulated = (v: string) => {
-      accumulated = v;
-      setLogs(v);
-    };
+    setTraining(true);
+    setError(null);
+    setRuns((current) => [nextRun, ...current]);
 
     try {
-      const { training } = await import("@/lib/api");
-      const data = await training.start({
+      const data: RunResult = await trainingApi.start({
         dataset_id: selected.id,
-        source: selected.filename,
-        name: selected.name,
-        task,
+        task: task === "auto" ? undefined : task,
         epochs,
         batch_size: batchSize,
         lr,
@@ -157,376 +170,491 @@ export default function TrainingPage() {
         device,
       });
 
-      setAccumulated(data.logs || accumulated);
-      const modelId = (data.summary?.model_path || "").split("/").pop() || "";
-      setRuns((prev) =>
-        prev.map((r) =>
-          r.name === run.name && r.status === "running"
+      const modelId = (data.summary?.model_path || data.model_dir || "")
+        .split(/[\\/]/)
+        .pop();
+
+      setRuns((current) =>
+        current.map((run) =>
+          run.id === runId
             ? {
-                ...r,
+                ...run,
                 status: "done",
                 summary: data.summary,
-                logs: data.logs,
-                plotUrl: modelId ? `/api/models/${modelId}/plot` : undefined,
+                modelId: modelId || undefined,
               }
-            : r
-        )
+            : run,
+        ),
       );
       toast(`Training complete: ${selected.name}`, "success");
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Training failed";
-      setError(msg);
-      setRuns((prev) =>
-        prev.map((r) =>
-          r.name === run.name && r.status === "running"
-            ? { ...r, status: "failed", error: msg }
-            : r
-        )
+      const message = errorMessage(e, "Training failed");
+      setError(message);
+      setRuns((current) =>
+        current.map((run) =>
+          run.id === runId ? { ...run, status: "failed", error: message } : run,
+        ),
       );
+      toast(message, "error");
     } finally {
       setTraining(false);
     }
   }
 
-  return (
-    <div className="p-4 lg:p-5 max-w-6xl space-y-5">
-      <header>
-        <h1 className="text-lg font-semibold tracking-tight">Training</h1>
-        <p className="text-muted text-sm mt-1">
-          Configure and run model training on a loaded dataset.
-        </p>
-      </header>
+  if (loading) return <PageSkeleton />;
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 space-y-4">
-          <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
-            <h2 className="text-sm font-medium">Dataset</h2>
-            {allDatasets.length === 0 ? (
-              <div className="flex items-center justify-between p-3 rounded-lg bg-surface-raised">
-                <div className="flex items-center gap-2 text-xs text-muted">
-                  <Database className="w-3.5 h-3.5" />
-                  <span>No datasets loaded yet.</span>
+  return (
+    <div className="page space-y-6">
+      <PageHeader
+        title="Training"
+        description="Configure a local run and produce a model you can inspect and deploy."
+        actions={
+          <Link href="/models" className="btn btn-secondary">
+            View models
+            <ArrowRight className="size-4" />
+          </Link>
+        }
+      />
+
+      {loadError ? (
+        <div className="panel border-danger/30 bg-danger-soft px-4 py-3 text-copy-13 text-danger">
+          {loadError}
+        </div>
+      ) : null}
+
+      {datasets.length === 0 ? (
+        <section className="panel">
+          <EmptyState
+            icon={<Database className="size-5" />}
+            title="No datasets available"
+            description="Add a dataset first, then come back here to configure a training run."
+            action={
+              <Link href="/datasets" className="btn btn-primary">
+                Add dataset
+              </Link>
+            }
+          />
+        </section>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+          <div className="space-y-4 xl:col-span-2">
+            <section className="panel p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-heading-16 text-foreground">Dataset</h2>
+                  <p className="mt-0.5 text-copy-12 text-muted">
+                    Choose the table or file to train against.
+                  </p>
                 </div>
-                <Link
-                  href="/datasets"
-                  className="flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Load dataset
+                <Link href="/datasets" className="btn btn-ghost btn-sm">
+                  Manage
+                  <ArrowRight className="size-3.5" />
                 </Link>
               </div>
-            ) : (
-              <>
+
+              <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
                 <select
-                  value={selected?.id ?? ""}
-                  onChange={(e) => {
-                    const ds = allDatasets.find((d) => d.id === e.target.value);
-                    setSelected(ds ?? null);
-                  }}
-                  className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors"
+                  value={selectedId}
+                  onChange={(event) => setSelectedId(event.target.value)}
+                  className="field"
+                  aria-label="Training dataset"
                 >
-                  {allDatasets.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name} — {d.rows?.toLocaleString() ?? "?"} rows ·{" "}
-                      {d.type === "loaded" ? "loaded" : "sample"}
+                  {datasets.map((dataset) => (
+                    <option key={dataset.id} value={dataset.id}>
+                      {dataset.name} - {formatNumber(dataset.rows)} rows
                     </option>
                   ))}
                 </select>
 
-                {selected && (
-                  <div className="p-4 rounded-lg bg-surface-raised space-y-3">
-                    <div className="flex flex-wrap gap-2 text-xs">
-                      <span className="flex items-center gap-1.5 text-muted">
-                        <Table className="w-3.5 h-3.5" />
-                        {split.total.toLocaleString()} rows total
-                      </span>
-                      {(selected.columns || []).slice(0, 6).map((c) => (
-                        <span
-                          key={c}
-                          className="font-mono text-muted bg-surface px-1.5 py-0.5 rounded"
-                        >
-                          {c}
-                        </span>
-                      ))}
-                    </div>
-
-                    <div>
-                      <p className="text-xs text-muted mb-1.5">Train / Val / Test split</p>
-                      <div className="flex h-7 rounded-lg overflow-hidden text-[11px] font-medium text-white">
-                        <div
-                          className="bg-accent flex items-center justify-center"
-                          style={{ width: `${split.total ? (split.nTrain / split.total) * 100 : 0}%` }}
-                        >
-                          {split.nTrain}
-                        </div>
-                        <div
-                          className="bg-warning flex items-center justify-center"
-                          style={{ width: `${split.total ? (split.nVal / split.total) * 100 : 0}%` }}
-                        >
-                          {split.nVal}
-                        </div>
-                        <div
-                          className="bg-muted flex items-center justify-center"
-                          style={{ width: `${split.total ? (split.nTest / split.total) * 100 : 0}%` }}
-                        >
-                          {split.nTest}
-                        </div>
-                      </div>
-                      <div className="flex justify-between text-[11px] text-muted mt-1">
-                        <span>train · {(split.total ? split.nTrain / split.total : 0).toLocaleString(undefined, { style: "percent", maximumFractionDigits: 0 })}</span>
-                        <span>val · {(split.total ? split.nVal / split.total : 0).toLocaleString(undefined, { style: "percent", maximumFractionDigits: 0 })}</span>
-                        <span>test · {(split.total ? split.nTest / split.total : 0).toLocaleString(undefined, { style: "percent", maximumFractionDigits: 0 })}</span>
-                      </div>
-                    </div>
+                {selected ? (
+                  <div className="flex items-center gap-2 rounded-md border border-border bg-surface-raised px-3 py-2">
+                    <TaskBadge task={selected.task} />
+                    <span className="text-label-12-mono text-muted">
+                      {selected.columns.length} cols
+                    </span>
+                    <span className="ml-auto text-label-12-mono text-subtle">
+                      {selected.size}
+                    </span>
                   </div>
-                )}
-              </>
-            )}
-          </section>
+                ) : null}
+              </div>
+            </section>
 
-          <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
-            <h2 className="text-sm font-medium">Task Type</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {taskTypes.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => setTask(t.id)}
-                  className={`p-3 rounded-lg border text-left transition-colors ${
-                    task === t.id
-                      ? "border-accent bg-accent/5"
-                      : "border-border hover:border-border/80"
-                  }`}
-                >
-                  <p
-                    className={`text-sm font-medium ${
-                      task === t.id ? "text-accent" : "text-foreground"
-                    }`}
-                  >
-                    {t.label}
-                  </p>
-                  <p className="text-xs text-muted mt-0.5">{t.desc}</p>
-                </button>
-              ))}
-            </div>
-          </section>
+            <section className="panel p-4">
+              <h2 className="text-heading-16 text-foreground">Task type</h2>
+              <p className="mt-0.5 text-copy-12 text-muted">
+                Auto-detect reads the target column. Override it when the data is ambiguous.
+              </p>
 
-          <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
-            <h2 className="text-sm font-medium">Compute</h2>
-            <div className="flex gap-2">
-              {([
-                { id: "auto" as const, label: "Auto", icon: Lightning },
-                { id: "cpu" as const, label: "CPU", icon: Cpu },
-                { id: "cuda" as const, label: "CUDA", icon: Cpu },
-                { id: "mps" as const, label: "MPS", icon: Cpu },
-              ]).map((d) => {
-                const Icon = d.icon;
-                return (
-                  <button
-                    key={d.id}
-                    onClick={() => setDevice(d.id)}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-colors ${
-                      device === d.id
-                        ? "border-accent bg-accent/5 text-accent"
-                        : "border-border text-muted hover:text-foreground"
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                    {d.label}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex items-center gap-2 p-3 rounded-lg bg-surface-raised text-xs text-muted">
-              <Cloud className="w-3.5 h-3.5" />
-              <span>
-                Remote GPU:{" "}
-                <code className="font-mono text-foreground">--remote ssh://...</code>
-              </span>
-            </div>
-          </section>
+              <div className="mt-3 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Task type">
+                {taskTypes.map((item) => {
+                  const Icon = item.icon;
+                  const active = task === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setTask(item.id)}
+                      className={
+                        active
+                          ? "relative rounded-md border border-accent bg-accent-soft p-3 text-left"
+                          : "relative rounded-md border border-border p-3 text-left transition-colors hover:border-border-strong hover:bg-surface-raised"
+                      }
+                    >
+                      <Icon
+                        className={
+                          active ? "size-4 text-accent" : "size-4 text-muted"
+                        }
+                      />
+                      <p className="mt-2 text-label-13 text-foreground">{item.label}</p>
+                      <p className="mt-0.5 text-copy-12 text-muted">{item.desc}</p>
+                      {active ? (
+                        <Check className="absolute right-3 top-3 size-3.5 text-accent" />
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
 
-          <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
-            <div className="flex items-center gap-2">
-              <Gear className="w-4 h-4 text-muted" />
-              <h2 className="text-sm font-medium">Hyperparameters</h2>
+            <div className="grid gap-4 md:grid-cols-2">
+              <section className="panel p-4">
+                <h2 className="text-heading-16 text-foreground">Compute</h2>
+                <p className="mt-0.5 text-copy-12 text-muted">
+                  Pick a device or let TAM choose.
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  {devices.map((item) => {
+                    const Icon = item.icon;
+                    const active = device === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setDevice(item.id)}
+                        className={
+                          active
+                            ? "flex items-center gap-2 rounded-md border border-accent bg-accent-soft px-3 py-2 text-label-13 text-accent"
+                            : "flex items-center gap-2 rounded-md border border-border px-3 py-2 text-label-13 text-muted transition-colors hover:border-border-strong hover:text-foreground"
+                        }
+                      >
+                        <Icon className="size-4" />
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-3 text-copy-12 text-muted">
+                  Training runs synchronously on the API.
+                </p>
+              </section>
+
+              <section className="panel p-4">
+                <h2 className="text-heading-16 text-foreground">Optimization</h2>
+                <p className="mt-0.5 text-copy-12 text-muted">
+                  Defaults are a reasonable starting point.
+                </p>
+                <div className="mt-3 space-y-3">
+                  <div>
+                    <label className="field-label" htmlFor="optimizer">
+                      Optimizer
+                    </label>
+                    <select
+                      id="optimizer"
+                      value={optimizer}
+                      onChange={(event) => setOptimizer(event.target.value)}
+                      className="field"
+                    >
+                      {optimizers.map((item) => (
+                        <option key={item} value={item}>
+                          {item}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {optimizer === "sgd" || optimizer === "rmsprop" ? (
+                    <div>
+                      <label className="field-label" htmlFor="momentum">
+                        Momentum
+                      </label>
+                      <input
+                        id="momentum"
+                        type="number"
+                        step="0.1"
+                        min={0}
+                        value={momentum}
+                        onChange={(event) => setMomentum(Number(event.target.value))}
+                        className="field font-mono"
+                      />
+                    </div>
+                  ) : null}
+
+                  {optimizer === "adamw" ? (
+                    <div>
+                      <label className="field-label" htmlFor="weight-decay">
+                        Weight decay
+                      </label>
+                      <input
+                        id="weight-decay"
+                        type="number"
+                        step="0.001"
+                        min={0}
+                        value={weightDecay}
+                        onChange={(event) => setWeightDecay(Number(event.target.value))}
+                        className="field font-mono"
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              </section>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              {[
-                { label: "Epochs", value: epochs, set: setEpochs, step: 1 },
-                { label: "Batch Size", value: batchSize, set: setBatchSize, step: 1 },
-                { label: "Learning Rate", value: lr, set: setLr, step: "0.0001" },
-              ].map((f) => (
-                <div key={f.label} className="space-y-1.5">
-                  <label className="text-xs text-muted">{f.label}</label>
+
+            <section className="panel p-4">
+              <h2 className="text-heading-16 text-foreground">Hyperparameters</h2>
+              <p className="mt-0.5 text-copy-12 text-muted">
+                The split is computed before the run starts.
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-5">
+                <div>
+                  <label className="field-label" htmlFor="epochs">
+                    Epochs
+                  </label>
                   <input
+                    id="epochs"
                     type="number"
-                    step={f.step}
-                    value={f.value}
-                    onChange={(e) => f.set(+e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent/40"
+                    min={1}
+                    step={1}
+                    value={epochs}
+                    onChange={(event) => setEpochs(Number(event.target.value))}
+                    className="field font-mono"
                   />
                 </div>
-              ))}
-              {[
-                { label: "Val Split", value: valSplit, set: setValSplit, step: 0.05 },
-                { label: "Test Split", value: testSplit, set: setTestSplit, step: 0.05 },
-              ].map((f) => (
-                <div key={f.label} className="space-y-1.5">
-                  <label className="text-xs text-muted">{f.label}</label>
+                <div>
+                  <label className="field-label" htmlFor="batch-size">
+                    Batch size
+                  </label>
                   <input
+                    id="batch-size"
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={batchSize}
+                    onChange={(event) => setBatchSize(Number(event.target.value))}
+                    className="field font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="field-label" htmlFor="learning-rate">
+                    Learning rate
+                  </label>
+                  <input
+                    id="learning-rate"
+                    type="number"
+                    step="0.0001"
+                    min={0}
+                    value={lr}
+                    onChange={(event) => setLr(Number(event.target.value))}
+                    className="field font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="field-label" htmlFor="val-split">
+                    Val split
+                  </label>
+                  <input
+                    id="val-split"
                     type="number"
                     min={0}
                     max={1}
-                    step={f.step}
-                    value={f.value}
-                    onChange={(e) => f.set(+e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent/40"
+                    step={0.05}
+                    value={valSplit}
+                    onChange={(event) => setValSplit(Number(event.target.value))}
+                    className="field font-mono"
                   />
                 </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
-            <div className="flex items-center gap-2">
-              <Gear className="w-4 h-4 text-muted" />
-              <h2 className="text-sm font-medium">Optimizer</h2>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {optimizers.map((o) => (
-                <button
-                  key={o}
-                  onClick={() => setOptimizer(o)}
-                  className={`px-4 py-2 rounded-lg border text-sm font-mono font-medium transition-colors ${
-                    optimizer === o
-                      ? "border-accent bg-accent/5 text-accent"
-                      : "border-border text-muted hover:text-foreground"
-                  }`}
-                >
-                  {o}
-                </button>
-              ))}
-            </div>
-
-            {(optimizer === "sgd" || optimizer === "rmsprop") && (
-              <div className="max-w-48 space-y-1.5">
-                <label className="text-xs text-muted">Momentum</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min={0}
-                  value={momentum}
-                  onChange={(e) => setMomentum(+e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent/40"
-                />
+                <div>
+                  <label className="field-label" htmlFor="test-split">
+                    Test split
+                  </label>
+                  <input
+                    id="test-split"
+                    type="number"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={testSplit}
+                    onChange={(event) => setTestSplit(Number(event.target.value))}
+                    className="field font-mono"
+                  />
+                </div>
               </div>
-            )}
+            </section>
+          </div>
 
-            {optimizer === "adamw" && (
-              <div className="max-w-48 space-y-1.5">
-                <label className="text-xs text-muted">Weight Decay</label>
-                <input
-                  type="number"
-                  step="0.001"
-                  min={0}
-                  value={weightDecay}
-                  onChange={(e) => setWeightDecay(+e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent/40"
-                />
+          <div className="space-y-4">
+            <section className="panel sticky top-16 p-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-heading-16 text-foreground">Run</h2>
+                <span className="chip">
+                  <span className="size-1.5 rounded-full bg-success" />
+                  ready
+                </span>
               </div>
-            )}
-          </section>
 
-          <button
-            onClick={startTraining}
-            disabled={!selected || training}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-              !selected || training
-                ? "bg-accent/40 text-white cursor-not-allowed"
-                : "bg-accent text-white hover:bg-accent-hover"
-            }`}
-          >
-            {training ? (
-              <Spinner className="w-4 h-4 animate-spin" />
-            ) : (
-              <Play weight="fill" className="w-4 h-4" />
-            )}
-            {training ? "Training..." : "Start Training"}
-          </button>
-
-          {error && (
-            <p className="text-sm text-danger bg-danger/10 px-3 py-2 rounded-lg">{error}</p>
-          )}
-        </div>
-
-        <div className="space-y-4">
-          <section className="rounded-lg border border-border bg-surface p-4 space-y-3">
-            <h2 className="text-sm font-medium">Training Runs</h2>
-            {runs.length === 0 ? (
-              <p className="text-xs text-muted p-3 bg-surface-raised rounded-lg">
-                No runs yet. Configure and start a training run.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {runs.map((run, i) => (
-                  <div key={i} className="flex items-start gap-3 p-3 rounded-lg bg-surface-raised">
-                    {run.status === "running" && (
-                      <Spinner className="w-4 h-4 text-accent shrink-0 animate-spin mt-0.5" />
-                    )}
-                    {run.status === "done" && (
-                      <CheckCircle weight="fill" className="w-4 h-4 text-success shrink-0 mt-0.5" />
-                    )}
-                    {run.status === "failed" && (
-                      <XCircle weight="fill" className="w-4 h-4 text-danger shrink-0 mt-0.5" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-sm font-medium truncate">{run.name}</p>
-                        <span className="text-xs font-mono text-muted shrink-0">{run.optimizer}</span>
-                      </div>
-                      <p className="text-xs text-muted">
-                        {run.task} · {run.device}
-                      </p>
-                      {run.summary && (
-                        <div className="mt-2 text-xs text-muted space-y-0.5">
-                          <p className="font-mono">
-                            test loss {run.summary.test.loss.toFixed(4)}
-                            {run.summary.test.accuracy !== undefined &&
-                              ` · acc ${(run.summary.test.accuracy * 100).toFixed(1)}%`}
-                          </p>
-                          <p className="truncate">{run.summary.model_path}</p>
-                          {run.plotUrl && (
-                            <Image
-                              src={run.plotUrl}
-                              alt="Training curves"
-                              width={880}
-                              height={350}
-                              unoptimized
-                              className="mt-2 w-full h-auto rounded-lg border border-border bg-background"
-                            />
-                          )}
-                        </div>
-                      )}
-                      {run.error && <p className="mt-2 text-xs text-danger">{run.error}</p>}
-                    </div>
+              <div className="mt-4 space-y-3">
+                <div className="rounded-md border border-border bg-surface-raised p-3">
+                  <p className="text-label-12 text-muted">Dataset</p>
+                  <p className="mt-0.5 truncate text-label-13 capitalize text-foreground">
+                    {selected?.name || "-"}
+                  </p>
+                  <div className="mt-2 flex items-center justify-between text-label-12-mono text-muted">
+                    <span>{formatNumber(split.total)} rows</span>
+                    <span>{selected?.columns.length || 0} columns</span>
                   </div>
-                ))}
-              </div>
-            )}
-          </section>
+                </div>
 
-          <section className="rounded-lg border border-border bg-surface p-5 space-y-3">
-            <h2 className="text-sm font-medium">Logs</h2>
-            <div className="font-mono text-xs text-muted bg-surface-raised rounded-lg p-3 h-64 overflow-auto whitespace-pre-wrap">
-              {logs ? (
-                logs
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between text-label-12-mono">
+                    <span className="text-muted">Train / Val / Test</span>
+                    <span className="text-subtle">
+                      {formatTask(task === "auto" ? selected?.task : task)}
+                    </span>
+                  </div>
+                  <div className="flex h-2 overflow-hidden rounded-full bg-surface-raised">
+                    <div
+                      className="bg-accent"
+                      style={{ width: `${splitPercent(split.nTrain, split.total)}%` }}
+                    />
+                    <div
+                      className="bg-warning"
+                      style={{ width: `${splitPercent(split.nVal, split.total)}%` }}
+                    />
+                    <div
+                      className="bg-subtle"
+                      style={{ width: `${splitPercent(split.nTest, split.total)}%` }}
+                    />
+                  </div>
+                  <div className="mt-2 flex justify-between text-label-12-mono text-muted">
+                    <span>{formatNumber(split.nTrain)} train</span>
+                    <span>{formatNumber(split.nVal)} val</span>
+                    <span>{formatNumber(split.nTest)} test</span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={startTraining}
+                  disabled={!selected || training || valSplit + testSplit >= 1}
+                  className="btn btn-primary h-9 w-full"
+                >
+                  {training ? (
+                    <Spinner className="size-4 animate-spin" />
+                  ) : (
+                    <Play weight="fill" className="size-4" />
+                  )}
+                  {training ? "Training..." : "Start training"}
+                </button>
+
+                {valSplit + testSplit >= 1 ? (
+                  <p className="text-copy-12 text-danger">
+                    Val and test splits must sum to less than 1.
+                  </p>
+                ) : null}
+
+                {error ? <p className="text-copy-13 text-danger">{error}</p> : null}
+
+                <p className="text-copy-12 text-muted">
+                  A completed run writes its model to{" "}
+                  <code className="text-label-12-mono text-foreground">
+                    ~/.tam/models
+                  </code>
+                  .
+                </p>
+              </div>
+            </section>
+
+            <section className="panel overflow-hidden">
+              <div className="panel-header">
+                <h2 className="text-heading-14 text-foreground">This session</h2>
+                <span className="text-label-12-mono text-subtle">
+                  {runs.length} run{runs.length === 1 ? "" : "s"}
+                </span>
+              </div>
+
+              {runs.length === 0 ? (
+                <div className="px-4 py-6 text-copy-13 text-muted">
+                  Runs started from this tab will appear here.
+                </div>
               ) : (
-                <p className="text-muted/60 mt-2">Waiting for training to start...</p>
+                <div className="divide-y divide-border">
+                  {runs.map((run) => {
+                    const metric = testMetric(run.summary?.test);
+                    return (
+                      <div key={run.id} className="flex items-start gap-2.5 px-4 py-3">
+                        {run.status === "running" ? (
+                          <Spinner className="mt-0.5 size-4 shrink-0 animate-spin text-accent" />
+                        ) : run.status === "done" ? (
+                          <CheckCircle weight="fill" className="mt-0.5 size-4 shrink-0 text-success" />
+                        ) : (
+                          <XCircle weight="fill" className="mt-0.5 size-4 shrink-0 text-danger" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-label-13 capitalize text-foreground">
+                            {run.datasetName}
+                          </p>
+                          <p className="mt-0.5 text-label-12-mono text-muted">
+                            {run.optimizer} · {run.device} · {formatTask(run.task)}
+                          </p>
+
+                          {run.status === "done" ? (
+                            <div className="mt-2 flex items-center justify-between gap-2">
+                              <span className="text-label-12-mono text-muted">
+                                {metric.label} {metric.value}
+                              </span>
+                              {run.modelId ? (
+                                <Link
+                                  href={`/models/${run.modelId}`}
+                                  className="flex items-center gap-1 text-label-12 text-accent hover:underline"
+                                >
+                                  Open
+                                  <ArrowRight className="size-3" />
+                                </Link>
+                              ) : null}
+                            </div>
+                          ) : null}
+
+                          {run.status === "failed" && run.error ? (
+                            <p className="mt-1 text-copy-12 text-danger">{run.error}</p>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
-            </div>
-          </section>
+            </section>
+
+            {runs[0]?.status === "done" && runs[0].modelId ? (
+              <section className="panel p-4">
+                <p className="text-label-12 text-muted">Run output</p>
+                <p className="mt-1 text-copy-13 text-muted">
+                  Training finished and the model was saved.
+                </p>
+                <Link
+                  href={`/models/${runs[0].modelId}`}
+                  className="btn btn-secondary mt-3 w-full"
+                >
+                  <Train className="size-4" />
+                  Inspect model
+                </Link>
+              </section>
+            ) : null}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

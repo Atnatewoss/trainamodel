@@ -1,35 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import {
-  CheckCircle,
-  Copy,
-  Terminal,
-  FileTs,
-  Code,
-} from "@phosphor-icons/react";
-
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  function copy() {
-    navigator.clipboard?.writeText(text).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  }
-  return (
-    <button
-      onClick={copy}
-      className="flex items-center gap-1.5 text-[11px] text-muted hover:text-foreground transition-colors"
-    >
-      {copied ? (
-        <CheckCircle weight="fill" className="w-3.5 h-3.5 text-success" />
-      ) : (
-        <Copy className="w-3.5 h-3.5" />
-      )}
-      {copied ? "Copied" : "Copy"}
-    </button>
-  );
-}
+import { Code, FileTs, Terminal } from "@phosphor-icons/react";
+import { CopyButton } from "./ui";
 
 interface ClientSnippetsProps {
   id: string;
@@ -78,10 +50,10 @@ const result = await model.predict(inputs);
 console.log(result); // predicted "${targetSafe}"`,
     },
     {
-      lang: "HTTP / cURL",
+      lang: "HTTP",
       file: "request.sh",
       icon: Code,
-      code: `curl -X POST http://localhost:3000/api/v1/models/${id}/predict \\
+      code: `curl -X POST http://localhost:8000/models/${id}/predict \\
   -H "Content-Type: application/json" \\
   -d '{"inputs": {
     // add feature values here
@@ -97,41 +69,45 @@ console.log(result); // predicted "${targetSafe}"`,
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted">
-        Client snippets generated for this model. Replace the placeholder input
+      <p className="text-copy-13 text-muted">
+        Generated client snippets for this model. Replace the placeholder input
         values with your real feature columns before calling predict.
       </p>
-      {snippets.map((s) => {
-        const Icon = s.icon;
+
+      {snippets.map((snippet) => {
+        const Icon = snippet.icon;
         return (
-          <div
-            key={s.lang}
-            className="rounded-lg border border-border bg-surface overflow-hidden"
+          <section
+            key={snippet.lang}
+            className="overflow-hidden rounded-lg border border-border bg-surface"
           >
-            <div className="flex items-center justify-between px-4 py-2.5 border-b border-border">
-              <div className="flex items-center gap-2">
-                <Icon className="w-4 h-4 text-accent" />
-                <span className="text-sm font-medium">{s.lang}</span>
-                <span className="text-xs font-mono text-muted bg-surface-raised px-1.5 py-0.5 rounded">
-                  {s.file}
+            <div className="flex items-center justify-between gap-3 border-b border-border px-3.5 py-2.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <Icon className="size-4 shrink-0 text-accent" />
+                <span className="text-label-13 text-foreground">
+                  {snippet.lang}
                 </span>
+                <span className="chip h-5">{snippet.file}</span>
               </div>
-              <CopyButton text={s.code} />
+              <CopyButton text={snippet.code} label="Copy" />
             </div>
-            <pre className="font-mono text-xs text-muted bg-surface-raised p-4 overflow-x-auto">
-              {s.code}
+            <pre className="overflow-x-auto bg-surface-raised p-4 text-copy-13-mono text-muted">
+              {snippet.code}
             </pre>
-          </div>
+          </section>
         );
       })}
-      <div className="rounded-lg border border-border bg-surface p-4 space-y-2">
-        <p className="text-sm font-medium">Model artifacts</p>
-        <div className="space-y-1 font-mono text-xs text-muted">
-          {artifacts.map((p) => (
-            <p key={p}>{p}</p>
+
+      <section className="rounded-lg border border-border bg-surface p-4">
+        <h3 className="text-label-13 text-foreground">Model artifacts</h3>
+        <div className="mt-2 space-y-1">
+          {artifacts.map((path) => (
+            <p key={path} className="text-label-12-mono text-muted">
+              {path}
+            </p>
           ))}
         </div>
-      </div>
+      </section>
     </div>
   );
 }
