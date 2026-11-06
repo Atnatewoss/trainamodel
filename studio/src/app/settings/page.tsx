@@ -1,95 +1,35 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
-import { Cloud, Key, Bell } from "@phosphor-icons/react";
+import { ChatCircleDots, Key, Laptop } from "@phosphor-icons/react";
+
+const KEY_NAME = "tam-openai-api-key";
 
 export default function SettingsPage() {
-  const [remoteUrl, setRemoteUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  function saveKey() {
+    const value = apiKey.trim();
+    if (value) sessionStorage.setItem(KEY_NAME, value);
+    else sessionStorage.removeItem(KEY_NAME);
+    setSaved(true);
+  }
 
   return (
-    <div className="p-4 lg:p-5 max-w-6xl space-y-5">
-      <header>
-        <h1 className="text-lg font-semibold tracking-tight">Settings</h1>
-        <p className="text-muted text-sm mt-1">
-          Configure your TAM environment.
-        </p>
-      </header>
-
-      <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
-        <div className="flex items-center gap-2">
-          <Cloud className="w-4 h-4 text-accent" />
-          <h2 className="text-sm font-medium">Remote GPU</h2>
-        </div>
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <label className="text-xs text-muted">
-              SSH or cloud endpoint
-            </label>
-            <input
-              type="text"
-              value={remoteUrl}
-              onChange={(e) => setRemoteUrl(e.target.value)}
-              placeholder="ssh://user@host  or  runpod://endpoint-id"
-              className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm font-mono placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40"
-            />
-          </div>
-          <p className="text-xs text-muted">
-            Leave empty to train locally. Supports SSH and RunPod.
-          </p>
-        </div>
+    <div className="page max-w-3xl space-y-5">
+      <header><h1 className="text-heading-24">Settings</h1><p className="mt-1 text-copy-13 text-muted">Control how Studio connects to your local tam workspace.</p></header>
+      <section className="panel">
+        <div className="panel-header"><div className="flex items-center gap-2"><Laptop className="size-4 text-success" /><h2 className="text-label-14">Local workspace</h2></div><span className="text-label-12-mono text-success">connected locally</span></div>
+        <div className="panel-body"><p className="text-copy-13 text-muted">Studio talks to the local tam API at <code className="rounded bg-surface-raised px-1.5 py-0.5 text-foreground">http://localhost:8000</code> by default. Set <code className="rounded bg-surface-raised px-1.5 py-0.5 text-foreground">TAM_API_URL</code> when starting Studio to use another reachable API.</p></div>
       </section>
-
-      <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
-        <div className="flex items-center gap-2">
-          <Key className="w-4 h-4 text-success" />
-          <h2 className="text-sm font-medium">API Keys</h2>
-        </div>
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <label className="text-xs text-muted">
-              Hugging Face Token (optional)
-            </label>
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder="hf_..."
-              className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm font-mono placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/40"
-            />
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
-        <div className="flex items-center gap-2">
-          <Bell className="w-4 h-4 text-warning" />
-          <h2 className="text-sm font-medium">Notifications</h2>
-        </div>
-        <div className="space-y-3">
-          {[
-            { label: "Training completed", checked: true },
-            { label: "Training failed", checked: true },
-            { label: "Dataset loaded", checked: false },
-          ].map((item) => (
-            <label
-              key={item.label}
-              className="flex items-center gap-3 cursor-pointer"
-            >
-              <div
-                className={`w-9 h-5 rounded-full transition-colors relative ${
-                  item.checked ? "bg-accent" : "bg-border"
-                }`}
-              >
-                <div
-                  className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
-                    item.checked ? "translate-x-4" : "translate-x-0.5"
-                  }`}
-                />
-              </div>
-              <span className="text-sm">{item.label}</span>
-            </label>
-          ))}
+      <section className="panel">
+        <div className="panel-header"><div className="flex items-center gap-2"><Key className="size-4 text-accent" /><h2 className="text-label-14">Assistant key</h2></div><span className="text-label-12-mono text-muted">OpenAI only</span></div>
+        <div className="panel-body space-y-3">
+          <p className="text-copy-13 text-muted">Your key is stored in this browser&apos;s session storage. tam does not write it to disk, log it, or send dataset rows with a chat request.</p>
+          <div className="space-y-2"><label className="text-label-13" htmlFor="openai-key">OpenAI API key</label><input id="openai-key" type="password" autoComplete="off" className="field font-mono" placeholder="sk-..." value={apiKey} onChange={(event) => { setApiKey(event.target.value); setSaved(false); }} /></div>
+          <div className="flex items-center gap-3"><button type="button" onClick={saveKey} className="btn-primary">Save for this session</button>{saved ? <span className="text-copy-12 text-success">Saved in this browser session.</span> : null}<Link href="/assistant" className="inline-flex items-center gap-1.5 text-label-13 text-accent hover:underline"><ChatCircleDots className="size-4" />Open assistant</Link></div>
         </div>
       </section>
     </div>

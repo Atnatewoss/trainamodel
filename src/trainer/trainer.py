@@ -7,7 +7,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset, random_split
 
 from src.trainer.device import get_device, device_info
-from src.trainer.models import TabularClassifier, TabularRegressor
+from src.trainer.models import ImageClassifier, TabularClassifier, TabularRegressor
 from src.trainer.optimizers import build_optimizer, available_optimizers
 from src.trainer.plotting import plot_history, PLOT_FILENAME
 from src.common.config import MODELS_DIR, ensure_dirs
@@ -67,7 +67,7 @@ class Trainer:
 
         X, y = self._prepare_data()
         train_loader, val_loader = self._make_loaders(X, y)
-        self._build_model(X.shape[1])
+        self._build_model(X.shape[1] if X.ndim == 2 else None)
         self._fit(train_loader, val_loader)
         self._plot_curves()
         self._save()
@@ -87,7 +87,42 @@ class Trainer:
 
         if meta.data_type.value == "tabular":
             return self._prepare_tabular(data, meta)
+        if meta.data_type.value == "image":
+            return self._prepare_images(data, meta)
         raise ValueError(f"Training not yet supported for: {meta.data_type.value}")
+
+    def _prepare_images(self, data: dict, meta) -> tuple[torch.Tensor, torch.Tensor]:
+        """Load labelled images into a deterministic, dependency-light tensor batch."""
+        from PIL import Image
+        import numpy as np
+
+        files = data.get("files", [])
+        labels = data.get("labels", [])
+        if not files or not labels:
+            raise ValueError("Image classification requires labelled images")
+        if len(files) != len(labels):
+            raise ValueError("Image dataset has a different number of files and labels")
+
+        images = []
+        for filename in files:
+            try:
+                with Image.open(filename) as image:
+                    image = image.convert("RGB").resize((64, 64))
+                    images.append(np.asarray(image, dtype=np.float32).transpose(2, 0, 1) / 255.0)
+            except OSError as exc:
+                raise ValueError(f"Could not read image: {filename}") from exc
+
+        X = torch.tensor(np.stack(images), dtype=torch.float32)
+        y = torch.tensor(labels, dtype=torch.long)
+        self._task = TaskType.IMAGE_CLASSIFICATION
+        self._target_name = "label"
+        self._num_features = 3 * 64 * 64
+        self._num_classes = int(torch.unique(y).numel())
+        self._label_map = meta.label_map
+        if self._num_classes < 2:
+            raise ValueError("Image classification requires at least two labels")
+        print(f"Images: {len(X)} files, Classes: {self._num_classes}")
+        return X, y
 
     def _prepare_tabular(self, data: dict, meta) -> tuple[torch.Tensor, torch.Tensor]:
         import pandas as pd
@@ -195,6 +230,16 @@ class Trainer:
     def _build_model(self, input_dim: int):
         task = self._task
 
+        if task == TaskType.IMAGE_CLASSIFICATION:
+            self.model = ImageClassifier(self._num_classes).to(self.device)
+            self.criterion = nn.CrossEntropyLoss()
+            self.optimizer = build_optimizer(
+                self.optimizer_name, self.model, lr=self.lr, **self.optimizer_kwargs
+            )
+            params = sum(p.numel() for p in self.model.parameters())
+            print(f"Model: {self.model.__class__.__name__} ({params:,} params)")
+            print(f"Optimizer: {self.optimizer.__class__.__name__} ({self.optimizer_name})")
+            return
         if task in CLASSIFICATION_TASKS:
             self.model = TabularClassifier(input_dim, self._num_classes).to(self.device)
             self.criterion = nn.CrossEntropyLoss()
@@ -225,7 +270,12 @@ class Trainer:
             self.history["val_acc"].append(val_acc)
 
             dt = time.time() - t0
-            acc_str = f"acc={train_acc:.2%}/{val_acc:.2%}" if train_acc is not None else ""
+            if train_acc is None:
+                acc_str = ""
+            elif val_acc is None:
+                acc_str = f"acc={train_acc:.2%}/n/a"
+            else:
+                acc_str = f"acc={train_acc:.2%}/{val_acc:.2%}"
             print(
                 f"  epoch {epoch:3d}/{self.epochs} | "
                 f"loss={train_loss:.4f}/{val_loss:.4f} | "
@@ -258,9 +308,12 @@ class Trainer:
         with torch.set_grad_enabled(train):
             for X_batch, y_batch in loader:
                 X_batch = X_batch.to(self.device)
-                y_batch = y_batch.to(self.device).squeeze()
+                y_batch = y_batch.to(self.device)
 
-                output = self.model(X_batch).squeeze()
+                output = self.model(X_batch)
+                if not is_classification:
+                    output = output.squeeze(-1)
+                    y_batch = y_batch.squeeze(-1)
                 loss = self.criterion(output, y_batch)
 
                 if train:

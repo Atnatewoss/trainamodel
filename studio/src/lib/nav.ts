@@ -1,5 +1,6 @@
 import {
   Database,
+  ChatCircleDots,
   Gear,
   House,
   Package,
@@ -11,6 +12,7 @@ export const navItems = [
   { href: "/datasets", label: "Datasets", icon: Database },
   { href: "/training", label: "Training", icon: Train },
   { href: "/models", label: "Models", icon: Package },
+  { href: "/assistant", label: "Assistant", icon: ChatCircleDots },
 ];
 
 export const secondaryNav = [

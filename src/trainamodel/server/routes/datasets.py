@@ -8,6 +8,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from src.services.dataset import DatasetService, DatasetNotFoundError
+from src.services.dataset_query import DatasetQueryError, query_dataset
 
 router = APIRouter()
 log = structlog.get_logger()
@@ -31,6 +32,11 @@ class UrlImportRequest(BaseModel):
 
 class KaggleImportRequest(BaseModel):
     identifier: str
+
+
+class DatasetQueryRequest(BaseModel):
+    sql: str
+    limit: int = 100
 
 
 @router.get("")
@@ -60,6 +66,18 @@ def get_dataset(dataset_id: str) -> dict:
         "size_bytes": meta.get("size_bytes", 0),
         "created_at": meta.get("created_at", ""),
     }
+
+
+@router.post("/{dataset_id}/query")
+def query_dataset_preview(dataset_id: str, request: DatasetQueryRequest) -> dict:
+    """Run a bounded, read-only DuckDB query with the dataset exposed as ``dataset``."""
+    try:
+        source = svc.get_source_path(dataset_id)
+        return query_dataset(source, request.sql, limit=request.limit)
+    except DatasetNotFoundError:
+        raise HTTPException(status_code=404, detail="Dataset not found")
+    except DatasetQueryError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.delete("/{dataset_id}")
