@@ -174,6 +174,7 @@ export const training = {
   start: (config: {
     dataset_id: string;
     source?: string;
+    name?: string;
     task?: string;
     epochs?: number;
     batch_size?: number;
