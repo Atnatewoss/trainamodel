@@ -1,449 +1,411 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import Image from "next/image";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowRight,
+  ChartLine,
+  Cpu,
+  Database,
+  Package,
   Spinner,
-  Table,
   Tag,
-  Clock,
-  Hash,
-  CheckCircle,
-  Copy,
-  Terminal,
-  FileTs,
-  Code,
+  Train,
   Trash,
 } from "@phosphor-icons/react";
+import { models as modelApi } from "@/lib/api";
+import type { ModelDetail } from "@/lib/types";
+import { formatNumber, formatTask, testMetric } from "@/lib/model";
 import { formatDate } from "@/lib/dates";
-import { formatTask } from "@/lib/model";
+import { errorMessage } from "@/lib/errors";
+import { useToast } from "@/components/toast/provider";
+import {
+  CopyButton,
+  EmptyState,
+  PageSkeleton,
+  PlotImage,
+  StatStrip,
+  TaskBadge,
+} from "@/components/ui";
+import { ClientSnippets } from "@/components/client-snippets";
 
-type Tab = "info" | "integrations";
+type Tab = "overview" | "integrations";
 
-interface ModelDetail {
-  id: string;
-  dataset_name: string;
-  task_type: string;
-  model_class: string;
-  optimizer: string;
-  optimizer_kwargs: Record<string, unknown>;
-  epochs: number;
-  batch_size: number;
-  lr: number;
-  target_column: string;
-  device: string;
-  created_at: string;
-  num_features: number;
-  num_classes: number;
-  label_map: Record<string, number> | null;
-  split: Record<string, number>;
-  history: Record<string, number[]>;
-  test: Record<string, number | null>;
-  model_path: string;
-  size_mb: number | null;
-  has_plot: boolean;
-}
-
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  function copy() {
-    navigator.clipboard?.writeText(text).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  }
-  return (
-    <button
-      onClick={copy}
-      className="flex items-center gap-1.5 text-[11px] text-muted hover:text-foreground transition-colors"
-    >
-      {copied ? (
-        <CheckCircle weight="fill" className="w-3.5 h-3.5 text-success" />
-      ) : (
-        <Copy className="w-3.5 h-3.5" />
-      )}
-      {copied ? "Copied" : "Copy"}
-    </button>
-  );
-}
-
-function InfoTab({ model }: { model: ModelDetail }) {
-  const fields = [
-    { label: "Task", value: model.task_type },
-    { label: "Model class", value: model.model_class },
-    { label: "Target column", value: model.target_column },
-    { label: "Device", value: model.device },
-    { label: "Epochs", value: model.epochs },
-    { label: "Batch size", value: model.batch_size },
-    { label: "Learning rate", value: model.lr },
-    { label: "Optimizer", value: model.optimizer },
-    {
-      label: "Optimizer kwargs",
-      value: JSON.stringify(model.optimizer_kwargs || {}),
-      mono: true,
-    },
-    { label: "Features", value: model.num_features },
-    { label: "Classes", value: model.num_classes },
-    {
-      label: "Size",
-      value: model.size_mb ? `${model.size_mb.toFixed(2)} MB` : "—",
-    },
-  ];
-
-  return (
-    <div className="space-y-4">
-      {model.has_plot && (
-        <Image
-          src={`/api/models/${model.id}/plot`}
-          alt="Training curves"
-          width={880}
-          height={350}
-          unoptimized
-          className="w-full h-auto rounded-lg border border-border bg-background"
-        />
-      )}
-
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-        {fields.map((f) => (
-          <div key={f.label} className="p-3 rounded-lg bg-surface-raised">
-            <p className="text-xs text-muted">{f.label}</p>
-            <p
-              className={`text-sm text-foreground mt-0.5 ${
-                f.mono ? "font-mono" : "font-medium"
-              } truncate`}
-            >
-              {String(f.value)}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      {model.split && (
-        <section className="rounded-lg border border-border bg-surface p-4">
-          <p className="text-sm font-medium mb-3">Train / Val / Test split</p>
-          <div className="grid grid-cols-4 gap-2 text-center">
-            {["total", "train", "val", "test"].map((k) => (
-              <div key={k} className="p-2 rounded-lg bg-surface-raised">
-                <p className="text-xs text-muted capitalize">{k}</p>
-                <p className="font-mono text-sm text-foreground mt-0.5">
-                  {model.split[k] ?? "—"}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {model.label_map && (
-        <section className="rounded-lg border border-border bg-surface p-4">
-          <p className="text-sm font-medium mb-3">Label map</p>
-          <div className="flex flex-wrap gap-1.5">
-            {Object.entries(model.label_map).map(([label, idx]) => (
-              <span
-                key={label}
-                className="text-xs font-mono text-muted bg-surface-raised px-2 py-1 rounded"
-              >
-                {label} → {idx}
-              </span>
-            ))}
-          </div>
-        </section>
-      )}
-    </div>
-  );
-}
-
-function IntegrationsTab({ model }: { model: ModelDetail }) {
-  const modelPath = model.model_path || `~/.tam/models/${model.id}`;
-  const target = model.target_column || "<target_column>";
-
-  const snippets = [
-    {
-      lang: "Python",
-      file: "predict.py",
-      icon: Terminal,
-      code: `from tam import TAMModel
-
-model = TAMModel.load("${modelPath}")
-
-inputs = {
-    # Add input values for your features here
-    # "feature_1": 0.0,
-}
-result = model.predict(inputs)
-print(result)  # predicted "${target}"`,
-    },
-    {
-      lang: "TypeScript",
-      file: "predict.ts",
-      icon: FileTs,
-      code: `import { TAMModel } from "tam-client";
-
-const model = TAMModel.load("${modelPath}");
-
-const inputs = {
-  // Add input values for your features here
-  // feature_1: 0.0,
-};
-const result = await model.predict(inputs);
-console.log(result); // predicted "${target}"`,
-    },
-    {
-      lang: "HTTP / cURL",
-      file: "request.sh",
-      icon: Code,
-      code: `curl -X POST http://localhost:3000/api/v1/models/${model.id}/predict \\
-  -H "Content-Type: application/json" \\
-  -d '{"inputs": {
-    // add feature values here
-  }}'`,
-    },
-  ];
-
-  return (
-    <div className="space-y-4">
-      <p className="text-sm text-muted">
-        Client snippets generated for this model. Replace the placeholder input
-        values with your real feature columns before calling predict.
-      </p>
-      {snippets.map((s) => {
-        const Icon = s.icon;
-        return (
-          <div
-            key={s.lang}
-            className="rounded-lg border border-border bg-surface overflow-hidden"
-          >
-            <div className="flex items-center justify-between px-4 py-2.5 border-b border-border">
-              <div className="flex items-center gap-2">
-                <Icon className="w-4 h-4 text-accent" />
-                <span className="text-sm font-medium">{s.lang}</span>
-                <span className="text-xs font-mono text-muted bg-surface-raised px-1.5 py-0.5 rounded">
-                  {s.file}
-                </span>
-              </div>
-              <CopyButton text={s.code} />
-            </div>
-            <pre className="font-mono text-xs text-muted bg-surface-raised p-4 overflow-x-auto">
-              {s.code}
-            </pre>
-          </div>
-        );
-      })}
-      <div className="rounded-lg border border-border bg-surface p-4 space-y-2">
-        <p className="text-sm font-medium">Model artifacts</p>
-        <div className="space-y-1 font-mono text-xs text-muted">
-          <p>{modelPath}/model.pt</p>
-          <p>{modelPath}/metadata.json</p>
-          {model.has_plot && <p>{modelPath}/training_curves.png</p>}
-        </div>
-      </div>
-    </div>
-  );
+function splitPercent(value: number | undefined, total: number | undefined) {
+  if (!value || !total) return 0;
+  return Math.max(0, Math.min(100, (value / total) * 100));
 }
 
 export default function ModelDetailPage() {
-  const { id } = useParams<{ id: string }>();
+  const params = useParams();
+  const id = params.id as string;
   const router = useRouter();
+  const { toast } = useToast();
   const [model, setModel] = useState<ModelDetail | null>(null);
-  const [tab, setTab] = useState<Tab>("info");
   const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-
-  async function handleDelete() {
-    if (!confirming) {
-      setConfirming(true);
-      return;
-    }
-    setDeleting(true);
-    setDeleteError(null);
-    try {
-      const { models } = await import("@/lib/api");
-      await models.delete(id as string);
-      router.push("/models");
-    } catch {
-      setDeleteError("Failed to delete model.");
-      setDeleting(false);
-      setConfirming(false);
-    }
-  }
+  const [tab, setTab] = useState<Tab>("overview");
 
   useEffect(() => {
     let cancelled = false;
-    import("@/lib/api").then(({ models }) =>
-      models.get(id as string)
-        .then((data: any) => {
-          if (!cancelled) setModel(data);
-        })
-        .catch(() => {
-          if (!cancelled) setNotFound(true);
-        })
-        .finally(() => {
-          if (!cancelled) setLoading(false);
-        })
-    ).catch(() => {
-      if (!cancelled) {
-        setNotFound(true);
-        setLoading(false);
-      }
-    });
+    modelApi
+      .get(id)
+      .then((data) => {
+        if (!cancelled) setModel(data);
+      })
+      .catch((e: Error) => {
+        if (!cancelled) setError(e.message || "Could not load model.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
   }, [id]);
 
-  return (
-    <div className="p-4 lg:p-5 max-w-5xl space-y-5">
-      <Link
-        href="/models"
-        className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-foreground transition-colors"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        Back to Models
-      </Link>
+  async function handleDelete() {
+    if (!model || deleting) return;
+    if (!window.confirm(`Delete model "${model.name}"? This cannot be undone.`)) {
+      return;
+    }
+    setDeleting(true);
+    try {
+      await modelApi.delete(model.id);
+      toast("Model deleted", "success");
+      router.push("/models");
+    } catch (e) {
+      toast(errorMessage(e, "Delete failed"), "error");
+      setDeleting(false);
+    }
+  }
 
-      {loading ? (
-        <div className="p-12 flex items-center justify-center gap-2 text-sm text-muted">
-          <Spinner className="w-4 h-4 text-accent animate-spin" />
-          Loading model...
-        </div>
-      ) : notFound || !model ? (
-        <div className="p-12 text-center text-sm text-muted">
-          Model {id} not found.
-        </div>
-      ) : (
-        <>
-          <header className="flex items-start justify-between gap-3">
-            <div>
-              <h1 className="text-lg font-semibold tracking-tight capitalize">
-                {model.dataset_name}
+  if (loading) return <PageSkeleton />;
+
+  if (error || !model) {
+    return (
+      <div className="page space-y-6">
+        <Link
+          href="/models"
+          className="inline-flex items-center gap-1.5 text-label-13 text-muted transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" />
+          Models
+        </Link>
+        <section className="panel">
+          <EmptyState
+            icon={<Package className="size-5" />}
+            title="Model not found"
+            description={error || "This model may have been deleted."}
+            action={
+              <Link href="/models" className="btn btn-primary">
+                Back to models
+              </Link>
+            }
+          />
+        </section>
+      </div>
+    );
+  }
+
+  const metric = testMetric(model.test);
+  const split = model.split || {};
+
+  return (
+    <div className="page space-y-6">
+      <header className="space-y-4">
+        <Link
+          href="/models"
+          className="inline-flex items-center gap-1.5 text-label-13 text-muted transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" />
+          Models
+        </Link>
+
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="truncate text-heading-24 capitalize text-foreground">
+                {model.name}
               </h1>
-              <p className="text-sm text-muted font-mono mt-0.5">{model.id}</p>
+              <TaskBadge task={model.task} />
             </div>
-            <div className="flex flex-col items-end gap-2">
-              <div className="flex flex-wrap justify-end gap-1.5">
-                <span className="flex items-center gap-1 text-xs text-accent bg-accent/10 px-2.5 py-1 rounded-full">
-                  <Tag className="w-3 h-3" />
-                  {formatTask(model.task_type)}
-                </span>
-                <span className="text-xs text-muted bg-surface-raised px-2.5 py-1 rounded-full font-mono">
-                  {model.optimizer}
+            <div className="mt-1.5 flex items-center gap-2">
+              <span className="text-label-12-mono text-subtle">{model.id}</span>
+              <CopyButton text={model.id} label="" />
+            </div>
+            <p className="mt-1 text-copy-13 text-muted">
+              Trained {formatDate(model.createdAt)} with{" "}
+              <span className="text-foreground">{model.modelClass || "a local model"}</span>.
+            </p>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {model.datasetId ? (
+              <Link
+                href={`/training?dataset=${model.datasetId}`}
+                className="btn btn-secondary"
+              >
+                <Train className="size-4" />
+                Train again
+              </Link>
+            ) : null}
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={deleting}
+              className="btn btn-ghost text-danger hover:bg-danger-soft hover:text-danger"
+            >
+              {deleting ? (
+                <Spinner className="size-4 animate-spin" />
+              ) : (
+                <Trash className="size-4" />
+              )}
+              Delete
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {error ? (
+        <div className="panel border-danger/30 bg-danger-soft px-4 py-3 text-copy-13 text-danger">
+          {error}
+        </div>
+      ) : null}
+
+      <StatStrip
+        items={[
+          {
+            label: metric.label,
+            value: metric.value,
+            detail: "held-out test set",
+          },
+          {
+            label: "Rows",
+            value: formatNumber(split.total),
+            detail: `${formatNumber(split.train)} train`,
+          },
+          {
+            label: "Features",
+            value: formatNumber(model.numFeatures),
+            detail: `${model.numClasses} classes`,
+          },
+          {
+            label: "Size",
+            value: model.sizeMb ? `${model.sizeMb.toFixed(1)} MB` : "-",
+            detail: "model.pt",
+          },
+        ]}
+      />
+
+      <div className="flex items-center gap-1 border-b border-border">
+        {[
+          { id: "overview" as const, label: "Overview" },
+          { id: "integrations" as const, label: "Integrations" },
+        ].map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setTab(item.id)}
+            className={
+              tab === item.id
+                ? "border-b-2 border-accent px-3 py-2 text-label-13 text-foreground"
+                : "border-b-2 border-transparent px-3 py-2 text-label-13 text-muted transition-colors hover:text-foreground"
+            }
+            aria-selected={tab === item.id}
+            role="tab"
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "overview" ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <div className="space-y-4 lg:col-span-2">
+            <section className="panel overflow-hidden">
+              <div className="panel-header">
+                <div className="flex items-center gap-2">
+                  <ChartLine className="size-4 text-muted" />
+                  <h2 className="text-heading-16 text-foreground">Training curve</h2>
+                </div>
+                <span className="text-label-12-mono text-subtle">
+                  {model.epochs} epochs
                 </span>
               </div>
-              {confirming ? (
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={handleDelete}
-                    disabled={deleting}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-danger text-white text-xs font-medium hover:bg-danger/90 transition-colors"
-                  >
-                    {deleting ? (
-                      <Spinner className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Trash weight="fill" className="w-3.5 h-3.5" />
-                    )}
-                    Confirm delete
-                  </button>
-                  <button
-                    onClick={() => {
-                      setConfirming(false);
-                      setDeleteError(null);
-                    }}
-                    className="px-3 py-1.5 rounded-lg border border-border text-xs text-muted hover:text-foreground transition-colors"
-                  >
-                    Cancel
-                  </button>
+
+              {model.hasPlot ? (
+                <div className="p-3">
+                  <PlotImage
+                    src={modelApi.getPlotUrl(model.id)}
+                    alt={`Training curve for ${model.name}`}
+                    className="max-h-[520px]"
+                  />
                 </div>
               ) : (
-                <button
-                  onClick={handleDelete}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs text-muted hover:text-danger hover:border-danger/40 transition-colors"
-                >
-                  <Trash className="w-3.5 h-3.5" />
-                  Delete model
-                </button>
+                <EmptyState
+                  icon={<ChartLine className="size-5" />}
+                  title="No training curve"
+                  description="This model does not have a saved training_curves.png artifact."
+                />
               )}
-              {deleteError && (
-                <p className="text-xs text-danger">{deleteError}</p>
+            </section>
+
+            <section className="panel overflow-hidden">
+              <div className="panel-header">
+                <div className="flex items-center gap-2">
+                  <Tag className="size-4 text-muted" />
+                  <h2 className="text-heading-16 text-foreground">Training details</h2>
+                </div>
+              </div>
+              <dl className="grid grid-cols-1 gap-px bg-border sm:grid-cols-2">
+                {[
+                  ["Task", formatTask(model.task) || "-"],
+                  ["Model class", model.modelClass || "-"],
+                  ["Target column", model.targetColumn || "-"],
+                  ["Device", model.device || "-"],
+                  ["Optimizer", model.optimizer || "-"],
+                  ["Learning rate", String(model.lr || "-")],
+                  ["Batch size", String(model.batchSize || "-")],
+                  ["Epochs", String(model.epochs || "-")],
+                  ["Dataset", model.datasetName || "-"],
+                  ["Created", formatDate(model.createdAt)],
+                ].map(([label, value]) => (
+                  <div key={label} className="bg-surface px-4 py-3">
+                    <dt className="text-label-12 text-muted">{label}</dt>
+                    <dd className="mt-1 truncate text-label-13 text-foreground">
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+
+            <section className="panel overflow-hidden">
+              <div className="panel-header">
+                <div className="flex items-center gap-2">
+                  <Database className="size-4 text-muted" />
+                  <h2 className="text-heading-16 text-foreground">Artifacts</h2>
+                </div>
+              </div>
+              <div className="flex items-center gap-3 px-4 py-3">
+                <code className="min-w-0 flex-1 truncate text-label-12-mono text-muted">
+                  {model.modelPath}
+                </code>
+                <CopyButton text={model.modelPath} label="Copy path" />
+              </div>
+            </section>
+          </div>
+
+          <div className="space-y-4">
+            <section className="panel p-4">
+              <h2 className="text-heading-14 text-foreground">Dataset split</h2>
+              <p className="mt-0.5 text-copy-12 text-muted">
+                {formatNumber(split.total)} rows total.
+              </p>
+
+              <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-surface-raised">
+                <div
+                  className="bg-accent"
+                  style={{ width: `${splitPercent(split.train, split.total)}%` }}
+                />
+                <div
+                  className="bg-warning"
+                  style={{ width: `${splitPercent(split.val, split.total)}%` }}
+                />
+                <div
+                  className="bg-subtle"
+                  style={{ width: `${splitPercent(split.test, split.total)}%` }}
+                />
+              </div>
+
+              <dl className="mt-3 space-y-2">
+                {[
+                  ["Train", split.train, "bg-accent"],
+                  ["Validation", split.val, "bg-warning"],
+                  ["Test", split.test, "bg-subtle"],
+                ].map(([label, value, color]) => (
+                  <div key={String(label)} className="flex items-center gap-2">
+                    <span className={`size-2 rounded-full ${color}`} />
+                    <dt className="flex-1 text-copy-13 text-muted">{label}</dt>
+                    <dd className="text-label-12-mono text-foreground">
+                      {formatNumber(value as number | undefined)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+
+            <section className="panel p-4">
+              <div className="flex items-center gap-2">
+                <Cpu className="size-4 text-muted" />
+                <h2 className="text-heading-14 text-foreground">Runtime</h2>
+              </div>
+              <dl className="mt-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-copy-13 text-muted">Device</dt>
+                  <dd className="text-label-12-mono text-foreground">
+                    {model.device || "-"}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-copy-13 text-muted">Optimizer</dt>
+                  <dd className="text-label-12-mono text-foreground">
+                    {model.optimizer || "-"}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-copy-13 text-muted">Test loss</dt>
+                  <dd className="text-label-12-mono text-foreground">
+                    {typeof model.test.loss === "number"
+                      ? model.test.loss.toFixed(4)
+                      : "-"}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+
+            <section className="panel p-4">
+              <h2 className="text-heading-14 text-foreground">Label map</h2>
+              {model.labelMap && Object.keys(model.labelMap).length > 0 ? (
+                <div className="mt-3 space-y-1.5">
+                  {Object.entries(model.labelMap).map(([label, index]) => (
+                    <div
+                      key={label}
+                      className="flex items-center justify-between gap-3"
+                    >
+                      <span className="truncate text-copy-13 capitalize text-muted">
+                        {label}
+                      </span>
+                      <span className="text-label-12-mono text-subtle">
+                        {index}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2 text-copy-13 text-muted">
+                  No label map for this model.
+                </p>
               )}
-            </div>
-          </header>
+            </section>
 
-          <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
-            <span className="flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5" />
-              {formatDate(model.created_at)}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Hash className="w-3.5 h-3.5" />
-              target: {model.target_column || "—"}
-            </span>
-            {model.split?.total ? (
-              <span className="flex items-center gap-1.5">
-                <Table className="w-3.5 h-3.5" />
-                {model.split.total.toLocaleString()} rows
-              </span>
-            ) : null}
+            <Link href="/models" className="btn btn-secondary w-full">
+              All models
+              <ArrowRight className="size-4" />
+            </Link>
           </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <div className="p-3 rounded-lg bg-surface-raised">
-              <p className="text-xs text-muted">Test loss</p>
-              <p className="font-mono text-sm mt-0.5">
-                {typeof model.test?.loss === "number"
-                  ? model.test.loss.toFixed(4)
-                  : "—"}
-              </p>
-            </div>
-            <div className="p-3 rounded-lg bg-surface-raised">
-              <p className="text-xs text-muted">Accuracy</p>
-              <p className="font-mono text-sm mt-0.5">
-                {"accuracy" in model.test &&
-                typeof model.test.accuracy === "number"
-                  ? `${(model.test.accuracy * 100).toFixed(1)}%`
-                  : "—"}
-              </p>
-            </div>
-            <div className="p-3 rounded-lg bg-surface-raised">
-              <p className="text-xs text-muted">MSE</p>
-              <p className="font-mono text-sm mt-0.5">
-                {"mse" in model.test && typeof model.test.mse === "number"
-                  ? model.test.mse.toFixed(2)
-                  : "—"}
-              </p>
-            </div>
-            <div className="p-3 rounded-lg bg-surface-raised">
-              <p className="text-xs text-muted">Lr</p>
-              <p className="font-mono text-sm mt-0.5">{model.lr}</p>
-            </div>
-          </div>
-
-          <div className="flex gap-1 p-1 bg-surface-raised rounded-lg w-fit">
-            {(["info", "integrations"] as const).map((t) => (
-              <button
-                key={t}
-                onClick={() => setTab(t)}
-                className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                  tab === t
-                    ? "bg-surface text-foreground shadow-sm"
-                    : "text-muted hover:text-foreground"
-                }`}
-              >
-                <span className="capitalize">{t}</span>
-              </button>
-            ))}
-          </div>
-
-          {tab === "info" ? (
-            <InfoTab model={model} />
-          ) : (
-            <IntegrationsTab model={model} />
-          )}
-        </>
+        </div>
+      ) : (
+        <ClientSnippets
+          id={model.id}
+          modelPath={model.modelPath}
+          target={model.targetColumn}
+          hasPlot={model.hasPlot}
+        />
       )}
     </div>
   );
