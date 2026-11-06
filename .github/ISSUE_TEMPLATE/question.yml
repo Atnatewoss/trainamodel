@@ -1,0 +1,41 @@
+name: Question
+description: Ask about a documented tam workflow.
+title: "question: "
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: "Check the docs and Troubleshooting pages first. Do not include secrets or private dataset rows."
+  - type: input
+    id: version
+    attributes:
+      label: tam version
+      placeholder: "tam --version"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command or Studio action
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Full output or relevant details
+      description: Remove keys, tokens, and private data before pasting.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+    validations:
+      required: true

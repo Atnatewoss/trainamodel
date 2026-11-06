@@ -1,13 +1,13 @@
-# TAM: Train a Model
+# tam: Train a Model
 
-A tool that lets anyone provide a dataset, train a model, and get a client to use it.
+Train a local model from a dataset and generate a client to use it.
 
 ## What it does
 
-1. **Load dataset** -- accept any format: CSV, JSON, images, audio, URLs, ZIPs
-2. **Train model** -- auto-detect task type (classification, regression, image, audio, text) and train via a PyTorch wrapper
-3. **Get client** -- generate Python and TypeScript client libraries from the trained model
-4. **Studio** -- a Next.js dashboard to view training, manage datasets, and test inference
+1. **Load data** - CSV, TSV, JSON, JSONL, Parquet, XLSX, or labelled image folders.
+2. **Train locally** - tabular classification or regression, and image classification.
+3. **Generate a client** - produce a Python loader or TypeScript HTTP client.
+4. **Use Studio** - inspect the same local API, datasets, and saved models.
 
 ## Architecture
 
@@ -23,22 +23,23 @@ tam studio      # Start API + Next.js Studio
 tam server      # Start API server only
 ```
 
-## Project structure
+## Repository structure
 
 ```
 trainamodel/
   src/
     trainamodel/    # Python package
       server/       # FastAPI API server
-      dataset/      # loaders, validators, transforms
-      trainer/      # models, optimizers, device handling
-      client/       # jinja templates, code generation
-      common/       # config, types, storage
-      utils/        # general utilities
-  studio/           # Next.js dashboard
+      server/       # FastAPI adapter
+    dataset/        # loaders and validation
+    trainer/        # local models and training
+    services/       # model and dataset application services
+    client/         # Python and TypeScript client generation
+  studio/           # Next.js local workspace UI
+  docs/             # farming-labs documentation site
   cli/              # tam CLI entry point
-  scripts/          # Legacy scripts (being phased out)
-  tests/            # mirrors src structure
+  tests/            # focused behavior tests
+  architecture/     # C4 model and system boundaries
 ```
 
 ## Getting started
@@ -58,7 +59,7 @@ cd studio && npm install
 ### CLI usage
 
 ```bash
-# train a model
+# train a local model
 tam train --data ./my_dataset --task auto --device auto
 
 # choose an optimizer (adam, adamw, sgd, rmsprop, adagrad, adamax)
@@ -71,7 +72,7 @@ tam train --data ./data.csv --val-split 0.1 --test-split 0.2
 # generate a client
 tam client --model ./my-model --lang python
 
-# launch the studio dashboard (starts API + Next.js)
+# launch Studio
 tam studio
 
 # start API server only
@@ -108,36 +109,28 @@ DELETE /models/:id       # Delete model
 GET  /health             # Health check
 ```
 
-## GPU support
+## Supported today
 
-- **Local**: auto-detects CUDA, MPS, or falls back to CPU
-- **Remote**: train on a remote GPU via SSH or cloud providers
+- Local CPU, CUDA, and MPS device selection.
+- Tabular classification and regression with numeric features.
+- Labelled image classification.
+- Local FastAPI API, Studio, generated Python client, and TypeScript HTTP client.
 
-```bash
-tam train --remote ssh://user@host
-tam train --remote runpod://endpoint-id
-```
-
-## Supported formats
+## Input formats
 
 | Type | Formats |
 |------|---------|
 | Tabular | CSV, JSON, JSONL, Parquet, XLSX, TSV |
-| Images | PNG, JPG, WebP (directory or manifest) |
-| Audio | WAV, MP3, FLAC, OGG |
-| Archives | ZIP, TAR.GZ |
-| URLs | Public links, Google Drive, Hugging Face, Kaggle |
+| Images | Labelled PNG, JPG, JPEG, WebP, BMP, GIF folders or manifests |
 
-## Task detection
+Audio loading and remote GPU execution are not training workflows today. See the documentation status page before relying on a feature.
 
-TAM auto-detects the task type from your data:
+## Documentation and contributing
 
-- **Tabular** -> classification or regression
-- **Images** -> classification or object detection
-- **Audio** -> classification or speech-to-text
-- **Text** -> classification or generation
+- Read the documentation app in [`docs/`](docs/README.md).
+- See [CONTRIBUTING.md](CONTRIBUTING.md) for local development and pull requests.
+- See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
-Override with `--task classification` if needed.
 
 ## License
 

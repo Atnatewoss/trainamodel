@@ -201,8 +201,9 @@ export default function ModelsPage() {
   useEffect(() => {
     let cancelled = false;
     import("@/lib/api").then(({ models }) =>
-      models.list().then((data: any) => {
-        if (!cancelled) setModels(data.models || []);
+      models.list().then((data: unknown) => {
+        const result = data as { models?: TrainedModel[] };
+        if (!cancelled) setModels(result.models || []);
       })
     ).catch(() => {})
       .finally(() => {
@@ -276,8 +277,8 @@ export default function ModelsPage() {
       setHfModelId("");
       setHfModalOpen(false);
       toast(`Pulled "${m.model_id}" from Hugging Face`, "success");
-    } catch (e: any) {
-      setHfError(e.message || "Pull failed");
+    } catch (error: unknown) {
+      setHfError(error instanceof Error ? error.message : "Pull failed");
     } finally {
       setHfPulling(false);
     }

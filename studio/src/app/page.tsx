@@ -1,262 +1,52 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import Link from "next/link";
-import {
-  Database,
-  Train,
-  Package,
-  ArrowUpRight,
-  CheckCircle,
-  Spinner,
-  Play,
-  Table,
-  Hash,
-} from "@phosphor-icons/react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ArrowRight, Database, Package, Pulse, Sparkle } from "@phosphor-icons/react";
+import { datasets, health, models } from "@/lib/api";
+import type { DatasetInfo, ModelSummary } from "@/lib/types";
 
-interface DatasetInfo {
-  id: string;
-  name: string;
-  filename: string;
-  rows: number | null;
-  type: "sample" | "loaded";
-  task: string | null;
-  size: string;
-  columns: string[];
-}
+type Workspace = { datasets: DatasetInfo[]; models: ModelSummary[]; online: boolean };
 
 export default function OverviewPage() {
-  const [samples, setSamples] = useState<DatasetInfo[]>([]);
-  const [loaded, setLoaded] = useState<DatasetInfo[]>([]);
-  const [loadingDataset, setLoadingDataset] = useState<string | null>(null);
+  const [workspace, setWorkspace] = useState<Workspace>({ datasets: [], models: [], online: false });
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    import("@/lib/api").then(({ datasets }) =>
-      datasets.list().then((data: any) => {
-        setSamples(data.datasets || []);
-        setLoaded(data.datasets || []);
-      })
-    ).catch(() => {});
+    let active = true;
+    Promise.allSettled([health.check(), datasets.list(), models.list()]).then(([healthResult, datasetResult, modelResult]) => {
+      if (!active) return;
+      setWorkspace({ online: healthResult.status === "fulfilled", datasets: datasetResult.status === "fulfilled" ? datasetResult.value.datasets : [], models: modelResult.status === "fulfilled" ? modelResult.value.models : [] });
+      setLoading(false);
+    });
+    return () => { active = false; };
   }, []);
 
-  const totalDatasets = samples.length + loaded.length;
+  return <div className="page space-y-9">
+    <header className="grid gap-4 border-b border-border pb-7 lg:grid-cols-[1fr_auto] lg:items-end">
+      <div><p className="text-label-12 text-accent">LOCAL WORKSPACE</p><h1 className="mt-2 text-heading-32">Make the next model easy to ship.</h1><p className="mt-3 max-w-xl text-copy-15 text-muted">Bring in a dataset, train locally, and hand your application a typed client.</p></div>
+      <div className="flex items-center gap-2 text-label-12-mono text-muted"><span className={`size-2 rounded-full ${workspace.online ? "bg-success" : "bg-warning"}`} />{loading ? "checking local API" : workspace.online ? "local API connected" : "local API offline"}</div>
+    </header>
 
-  function handleLoadDataset(dataset: DatasetInfo) {
-    setLoadingDataset(dataset.id);
-    setTimeout(() => {
-      setLoaded((prev) => [...prev, { ...dataset, type: "loaded" as const }]);
-      setSamples((prev) => prev.filter((s) => s.id !== dataset.id));
-      setLoadingDataset(null);
-    }, 1000);
-  }
+    <section className="grid gap-px overflow-hidden rounded-lg border border-border bg-border md:grid-cols-3">
+      <StatusCard icon={<Database className="size-5" />} label="Datasets" value={loading ? "..." : String(workspace.datasets.length)} href="/datasets" action="Open datasets" />
+      <StatusCard icon={<Package className="size-5" />} label="Models" value={loading ? "..." : String(workspace.models.length)} href="/models" action="Open models" />
+      <StatusCard icon={<Pulse className="size-5" />} label="Runtime" value={workspace.online ? "Ready" : "Offline"} href="/settings" action="Check connection" />
+    </section>
 
-  return (
-    <div className="p-4 lg:p-5 max-w-6xl space-y-5">
-      <header>
-        <h1 className="text-lg font-semibold tracking-tight">Overview</h1>
-        <p className="text-muted text-sm mt-1">
-          Your ML training dashboard.
-        </p>
-      </header>
+    {workspace.datasets.length === 0 && !loading ? <section className="rounded-lg border border-border bg-surface px-6 py-8 lg:px-8"><div className="max-w-2xl"><Sparkle className="size-5 text-accent" weight="duotone" /><h2 className="mt-4 text-heading-20">Start with a dataset.</h2><p className="mt-2 text-copy-14 text-muted">Upload a tabular file, point tam at a local source, or use a labelled image folder through the CLI. Studio will show the local datasets once the API is running.</p><Link href="/datasets" className="btn-primary mt-5">Add a dataset <ArrowRight className="size-4" /></Link></div></section> : null}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="rounded-lg border border-border bg-surface p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-muted">Datasets</span>
-            <div className="w-8 h-8 rounded-lg bg-accent/10 flex items-center justify-center">
-              <Database weight="fill" className="w-4 h-4 text-accent" />
-            </div>
-          </div>
-          <p className="text-3xl font-semibold mt-3 tracking-tight">
-            {totalDatasets}
-          </p>
-        </div>
-        <div className="rounded-lg border border-border bg-surface p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-muted">Models</span>
-            <div className="w-8 h-8 rounded-lg bg-warning/10 flex items-center justify-center">
-              <Package weight="fill" className="w-4 h-4 text-warning" />
-            </div>
-          </div>
-          <p className="text-3xl font-semibold mt-3 tracking-tight">
-            <Link href="/models" className="hover:text-accent transition-colors">
-              View all
-            </Link>
-          </p>
-        </div>
-        <div className="rounded-lg border border-border bg-surface p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-muted">Quick Actions</span>
-            <div className="w-8 h-8 rounded-lg bg-success/10 flex items-center justify-center">
-              <Train weight="fill" className="w-4 h-4 text-success" />
-            </div>
-          </div>
-          <div className="mt-3 flex gap-2">
-            <Link
-              href="/training"
-              className="text-xs font-medium text-accent hover:underline"
-            >
-              Train model
-            </Link>
-            <span className="text-muted">·</span>
-            <Link
-              href="/datasets"
-              className="text-xs font-medium text-accent hover:underline"
-            >
-              Add data
-            </Link>
-          </div>
-        </div>
-      </div>
+    <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+      <div><h2 className="text-heading-20">Workflow</h2><div className="mt-4 grid gap-3"><WorkflowStep number="01" title="Prepare data" detail="Inspect your local files and confirm the task tam detects." href="/datasets" /><WorkflowStep number="02" title="Train a model" detail="Choose a dataset, set training options, and keep execution on your machine." href="/training" /><WorkflowStep number="03" title="Use the result" detail="Inspect saved models and generate the client your application needs." href="/models" /></div></div>
+      <aside className="rounded-lg border border-border bg-surface-raised p-5"><p className="text-label-12 text-subtle">NEED A HAND?</p><h2 className="mt-3 text-heading-16">Open the Studio assistant.</h2><p className="mt-2 text-copy-13 text-muted">Use the chat button in the top bar for help with supported local workflows. Dataset rows are not sent automatically.</p></aside>
+    </section>
+  </div>;
+}
 
-      {samples.length > 0 && (
-        <section className="rounded-lg border border-border bg-surface">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-            <div>
-              <h2 className="text-sm font-medium">Try a Sample Dataset</h2>
-              <p className="text-xs text-muted mt-0.5">
-                Click to load instantly. No setup required.
-              </p>
-            </div>
-            <Link
-              href="/datasets"
-              className="text-xs text-muted hover:text-foreground transition-colors"
-            >
-              View all datasets
-            </Link>
-          </div>
-          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {samples.slice(0, 6).map((ds) => (
-              <button
-                key={ds.id}
-                onClick={() => handleLoadDataset(ds)}
-                disabled={loadingDataset === ds.id}
-                className={`text-left p-4 rounded-lg border transition-all ${
-                  loadingDataset === ds.id
-                    ? "border-accent bg-accent/5 cursor-wait"
-                    : "border-border hover:border-accent/40 hover:bg-accent/5"
-                }`}
-              >
-                <div className="flex items-start justify-between">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="text-sm font-medium capitalize truncate">
-                      {ds.name}
-                    </h3>
-                    <p className="text-xs text-muted mt-1 font-mono truncate">
-                      {ds.filename}
-                    </p>
-                  </div>
-                  {loadingDataset === ds.id ? (
-                    <Spinner className="w-4 h-4 text-accent animate-spin shrink-0" />
-                  ) : (
-                    <Play weight="fill" className="w-4 h-4 text-accent opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-                  )}
-                </div>
-                <div className="flex items-center gap-3 mt-3 text-xs text-muted">
-                  <span className="flex items-center gap-1">
-                    <Table className="w-3 h-3" />
-                    {ds.rows?.toLocaleString() ?? "?"} rows
-                  </span>
-                  {ds.task && (
-                    <span className="flex items-center gap-1">
-                      <Hash className="w-3 h-3" />
-                      {ds.task}
-                    </span>
-                  )}
-                  <span>{ds.size}</span>
-                </div>
-              </button>
-            ))}
-          </div>
-          {samples.length > 6 && (
-            <div className="px-4 pb-4">
-              <Link
-                href="/datasets"
-                className="text-xs text-accent hover:underline"
-              >
-                +{samples.length - 6} more sample datasets
-              </Link>
-            </div>
-          )}
-        </section>
-      )}
+function StatusCard({ icon, label, value, href, action }: { icon: ReactNode; label: string; value: string; href: string; action: string }) {
+  return <Link href={href} className="group bg-surface p-5 transition-colors hover:bg-surface-raised"><div className="flex items-center justify-between text-accent">{icon}<ArrowRight className="size-4 opacity-0 transition-opacity group-hover:opacity-100" /></div><p className="mt-8 text-label-13 text-muted">{label}</p><p className="mt-1 text-heading-24">{value}</p><p className="mt-5 text-copy-12 text-muted">{action}</p></Link>;
+}
 
-      {loaded.length > 0 && (
-        <section className="rounded-lg border border-border bg-surface">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-            <h2 className="text-sm font-medium">Loaded Datasets</h2>
-            <Link
-              href="/datasets"
-              className="text-xs text-muted hover:text-foreground transition-colors"
-            >
-              Manage
-            </Link>
-          </div>
-          <div className="divide-y divide-border">
-            {loaded.slice(0, 5).map((ds) => (
-              <Link
-                key={ds.id}
-                href={`/datasets/${ds.id}`}
-                className="flex items-center gap-3 px-5 py-3 hover:bg-surface-raised transition-colors"
-              >
-                <CheckCircle weight="fill" className="w-4 h-4 text-success shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium capitalize truncate">{ds.name}</p>
-                  <p className="text-xs text-muted font-mono truncate">{ds.filename}</p>
-                </div>
-                <span className="text-xs text-muted shrink-0">
-                  {ds.rows?.toLocaleString() ?? "?"} rows
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section className="rounded-lg border border-border bg-surface p-5">
-        <h2 className="text-sm font-medium mb-4">Quick Start</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <Link
-            href="/datasets"
-            className="group flex items-center gap-3 p-4 rounded-lg border border-border hover:border-accent/40 hover:bg-accent/5 transition-colors"
-          >
-            <Database className="w-5 h-5 text-accent" />
-            <div className="flex-1">
-              <p className="text-sm font-medium">Add Dataset</p>
-              <p className="text-xs text-muted mt-0.5">
-                Upload, URL, or Kaggle
-              </p>
-            </div>
-            <ArrowUpRight className="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
-          </Link>
-          <Link
-            href="/training"
-            className="group flex items-center gap-3 p-4 rounded-lg border border-border hover:border-accent/40 hover:bg-accent/5 transition-colors"
-          >
-            <Train className="w-5 h-5 text-success" />
-            <div className="flex-1">
-              <p className="text-sm font-medium">Train Model</p>
-              <p className="text-xs text-muted mt-0.5">
-                Auto-detect task type
-              </p>
-            </div>
-            <ArrowUpRight className="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
-          </Link>
-          <Link
-            href="/models"
-            className="group flex items-center gap-3 p-4 rounded-lg border border-border hover:border-accent/40 hover:bg-accent/5 transition-colors"
-          >
-            <Package className="w-5 h-5 text-warning" />
-            <div className="flex-1">
-              <p className="text-sm font-medium">Get Client</p>
-              <p className="text-xs text-muted mt-0.5">
-                Python + TypeScript
-              </p>
-            </div>
-            <ArrowUpRight className="w-4 h-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
-          </Link>
-        </div>
-      </section>
-    </div>
-  );
+function WorkflowStep({ number, title, detail, href }: { number: string; title: string; detail: string; href: string }) {
+  return <Link href={href} className="group grid grid-cols-[48px_1fr_auto] items-center gap-4 rounded-lg border border-border bg-surface p-4 transition-colors hover:border-border-strong hover:bg-surface-raised"><span className="text-label-13-mono text-accent">{number}</span><span><span className="block text-label-14">{title}</span><span className="mt-1 block text-copy-12 text-muted">{detail}</span></span><ArrowRight className="size-4 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" /></Link>;
 }

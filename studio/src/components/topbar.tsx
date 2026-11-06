@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { List, MagnifyingGlass } from "@phosphor-icons/react";
+import { ChatCircleDots, List, MagnifyingGlass } from "@phosphor-icons/react";
 import { navItems, secondaryNav } from "@/lib/nav";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -24,9 +24,11 @@ function currentLabel(pathname: string) {
 export function Topbar({
   onMenu,
   onCommand,
+  onAssistant,
 }: {
   onMenu: () => void;
   onCommand: () => void;
+  onAssistant: () => void;
 }) {
   const pathname = usePathname();
   const label = currentLabel(pathname);
@@ -43,7 +45,7 @@ export function Topbar({
       </button>
 
       <div className="flex min-w-0 items-center gap-2">
-        <span className="hidden text-label-13 text-subtle lg:inline">TAM</span>
+        <span className="hidden text-label-13 text-subtle lg:inline">tam</span>
         <span className="hidden text-subtle lg:inline">/</span>
         <span className="truncate text-label-13 text-muted">{label}</span>
       </div>
@@ -63,6 +65,10 @@ export function Topbar({
           <MagnifyingGlass className="size-3.5" />
           <span className="hidden sm:inline">Search</span>
           <span className="kbd hidden sm:inline-flex">K</span>
+        </button>
+
+        <button type="button" onClick={onAssistant} className="icon-btn" aria-label="Open Studio assistant">
+          <ChatCircleDots className="size-4" />
         </button>
 
         <ThemeToggle />

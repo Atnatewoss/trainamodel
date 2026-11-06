@@ -67,7 +67,7 @@ export function Sidebar({
           <TamMark className="h-4 w-[17px]" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-label-14 text-foreground">TAM Studio</p>
+          <p className="truncate text-label-14 text-foreground">tam Studio</p>
         </div>
         <button
           type="button"

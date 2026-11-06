@@ -77,10 +77,11 @@ export default function DatasetsPage() {
   useEffect(() => {
     let cancelled = false;
     import("@/lib/api").then(({ datasets }) =>
-      datasets.list().then((data: any) => {
+      datasets.list().then((data: unknown) => {
+        const result = data as { datasets?: DatasetInfo[] };
         if (cancelled) return;
-        setSamples(data.datasets || []);
-        setLoaded(data.datasets || []);
+        setSamples(result.datasets || []);
+        setLoaded(result.datasets || []);
       })
     ).catch(() => {});
     return () => {
@@ -130,8 +131,8 @@ export default function DatasetsPage() {
       setUrl("");
       setAddMethod(null);
       toast(`Imported "${ds.name}" from Kaggle`, "success");
-    } catch (e: any) {
-      setKaggleError(e.message || "Import failed");
+    } catch (error: unknown) {
+      setKaggleError(error instanceof Error ? error.message : "Import failed");
     } finally {
       setKaggleImporting(false);
     }
@@ -164,8 +165,8 @@ export default function DatasetsPage() {
       setUrl("");
       setAddMethod(null);
       toast(`Loaded "${ds.name}" from URL`, "success");
-    } catch (e: any) {
-      setUrlError(e.message || "Download failed");
+    } catch (error: unknown) {
+      setUrlError(error instanceof Error ? error.message : "Download failed");
     } finally {
       setUrlLoading(false);
     }
@@ -195,8 +196,8 @@ export default function DatasetsPage() {
       setLoaded((prev) => [...prev, newDataset]);
       setAddMethod(null);
       toast(`Loaded "${ds.name}" from file`, "success");
-    } catch (e: any) {
-      setUploadError(e.message || "Upload failed");
+    } catch (error: unknown) {
+      setUploadError(error instanceof Error ? error.message : "Upload failed");
     } finally {
       setUploading(false);
     }

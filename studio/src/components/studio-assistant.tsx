@@ -7,7 +7,7 @@ import { ArrowUp, ChatCircleDots, Key } from "@phosphor-icons/react";
 
 const KEY_NAME = "tam-openai-api-key";
 
-export function StudioAssistant() {
+export function StudioAssistant({ variant = "page" }: { variant?: "page" | "panel" }) {
   const [apiKey, setApiKey] = useState(() => typeof window === "undefined" ? "" : sessionStorage.getItem(KEY_NAME) || "");
   const transport = useMemo(
     () => new AssistantChatTransport({ api: "/api/chat", headers: { "x-tam-openai-key": apiKey } }),
@@ -17,7 +17,7 @@ export function StudioAssistant() {
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <section className="panel flex min-h-[520px] flex-col overflow-hidden">
+      <section className={`panel flex min-h-0 flex-1 flex-col overflow-hidden ${variant === "page" ? "min-h-[520px]" : "h-full"}`}>
         <div className="panel-header">
           <div className="flex items-center gap-2">
             <ChatCircleDots className="size-4 text-accent" weight="duotone" />

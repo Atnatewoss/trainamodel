@@ -29,17 +29,17 @@
 
 :root {
   color-scheme: light;
-  --background: #fbfbfb;
-  --foreground: #18181b;
-  --surface: #ffffff;
-  --surface-raised: #f4f4f5;
-  --surface-overlay: #ffffff;
-  --border-color: #e4e4e7;
-  --border-strong: #d4d4d8;
-  --muted: #71717a;
-  --subtle: #a1a1aa;
-  --accent: #2f62e9;
-  --accent-hover: #234fca;
+  --background: #f4efe6;
+  --foreground: #141412;
+  --surface: #fffdf8;
+  --surface-raised: #ece5d9;
+  --surface-overlay: #fffdf8;
+  --border-color: #d9d2c3;
+  --border-strong: #c5bcab;
+  --muted: #6b675e;
+  --subtle: #938d81;
+  --accent: #e34b17;
+  --accent-hover: #bf3b0f;
   --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
   --success: #15803d;
   --success-soft: color-mix(in srgb, var(--success) 10%, transparent);
@@ -47,27 +47,27 @@
   --warning-soft: color-mix(in srgb, var(--warning) 10%, transparent);
   --danger: #dc2626;
   --danger-soft: color-mix(in srgb, var(--danger) 10%, transparent);
-  --sidebar: #f7f7f8;
-  --sidebar-border: #e8e8ea;
-  --sidebar-hover: #ededf0;
-  --sidebar-active: #e8eaef;
+  --sidebar: #ede6da;
+  --sidebar-border: #d9d2c3;
+  --sidebar-hover: #e5ddcf;
+  --sidebar-active: #ded5c5;
   --shadow-panel: 0 1px 2px rgb(0 0 0 / 0.04);
   --shadow-overlay: 0 24px 64px rgb(0 0 0 / 0.16);
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: #0a0a0a;
-  --foreground: #f5f5f5;
-  --surface: #111111;
-  --surface-raised: #161616;
-  --surface-overlay: #181818;
-  --border-color: #242424;
-  --border-strong: #343434;
-  --muted: #8b8b8b;
-  --subtle: #5e5e5e;
-  --accent: #346bf1;
-  --accent-hover: #4a7dff;
+  --background: #141412;
+  --foreground: #f4efe6;
+  --surface: #1b1a17;
+  --surface-raised: #24221e;
+  --surface-overlay: #24221e;
+  --border-color: #34312b;
+  --border-strong: #4b463d;
+  --muted: #b1a99b;
+  --subtle: #7e776c;
+  --accent: #ff5a1f;
+  --accent-hover: #ff7544;
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --success: #3fb950;
   --success-soft: color-mix(in srgb, var(--success) 14%, transparent);
@@ -75,10 +75,10 @@
   --warning-soft: color-mix(in srgb, var(--warning) 14%, transparent);
   --danger: #f85149;
   --danger-soft: color-mix(in srgb, var(--danger) 14%, transparent);
-  --sidebar: #000000;
-  --sidebar-border: #1a1a1a;
-  --sidebar-hover: #111111;
-  --sidebar-active: #181818;
+  --sidebar: #0f0f0d;
+  --sidebar-border: #292720;
+  --sidebar-hover: #1b1a17;
+  --sidebar-active: #24221e;
   --shadow-panel: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-overlay: 0 32px 80px rgb(0 0 0 / 0.6);
 }

@@ -64,10 +64,15 @@ def generate_typescript_client(model_dir: str | Path, output_path: str | Path | 
         metadata = json.load(f)
 
     model_name = metadata.get("dataset_name", "model")
+    model_id = model_dir.name
+    client_name = "".join(part.capitalize() for part in model_name.replace("-", "_").split("_")) or "model"
 
     from src.client.templates.typescript.template import TYPESCRIPT_TEMPLATE
 
     code = TYPESCRIPT_TEMPLATE.replace("{{ model_name }}", model_name)
+    code = code.replace("{{ model_id }}", model_id)
+    code = code.replace("{{ client_name }}", client_name[:1].lower() + client_name[1:])
+    code = code.replace("{{ base_url }}", "http://127.0.0.1:8000")
 
     if output_path:
         output_path = Path(output_path)
@@ -80,16 +85,7 @@ def generate_typescript_client(model_dir: str | Path, output_path: str | Path | 
 
 def _generate_example_input(metadata: dict) -> str:
     """Generate an example input dict from metadata."""
-    label_map = metadata.get("label_map", {})
-    target_col = metadata.get("target_column")
-
-    example = {}
-    for col in label_map:
-        if col == target_col:
-            continue
-        example[col] = "example"
-
-    if not example:
-        example = {"feature_1": 1.0, "feature_2": 2.0}
+    feature_count = max(1, int(metadata.get("num_features") or 2))
+    example = {f"feature_{index}": float(index) for index in range(1, feature_count + 1)}
 
     return json.dumps(example, indent=4)

@@ -1,6 +1,3 @@
-"""TAM client templates."""
+"""TAM client templates are imported by their generators on demand."""
 
-from src.client.templates.python.template import PYTHON_TEMPLATE
-from src.client.templates.typescript.template import TYPESCRIPT_TEMPLATE
-
-__all__ = ["PYTHON_TEMPLATE", "TYPESCRIPT_TEMPLATE"]
+__all__: list[str] = []

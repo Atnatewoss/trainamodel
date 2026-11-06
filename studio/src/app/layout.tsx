@@ -31,7 +31,7 @@ const themeScript = `
 `;
 
 export const metadata: Metadata = {
-  title: "TAM Studio",
+  title: "tam Studio",
   description: "Train, inspect, and ship models from one local workspace.",
 };
 

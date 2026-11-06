@@ -74,6 +74,9 @@ export default async function Home() {
             <Link href={docsHref} className={styles.navLink}>
               docs
             </Link>
+            <Link href="/blog" className={styles.navLink}>
+              blog
+            </Link>
             <a
               href={repoHref}
               className={styles.navLink}
@@ -204,142 +207,13 @@ const p = await churn.predict({
 
         <section className={styles.section}>
           <div className={styles.sectionHead}>
-            <h2 className={styles.h2}>For teams.</h2>
+            <h2 className={styles.h2}>A local workflow you can inspect.</h2>
+            <p className={styles.lead}>Use the CLI or Studio for the same local data, model files, and API.</p>
           </div>
-
           <div className={styles.blocks}>
-            <article className={styles.block}>
-              <div className={styles.blockHeader}>
-                <h3 className={styles.blockTitle}>the run is in the repo</h3>
-                <span className={styles.tag}>soon</span>
-              </div>
-              <pre className={styles.snip}>
-                <code>{`[run]
-dataset = "./churn.csv"
-task = "classification"
-optimizer = "adamw"
-seed = 42`}</code>
-              </pre>
-              <p className={styles.blockCaption}>Clone, run, get the same model.</p>
-            </article>
-
-            <article className={styles.block}>
-              <div className={styles.blockHeader}>
-                <h3 className={styles.blockTitle}>retrain on every PR</h3>
-                <span className={styles.tag}>soon</span>
-              </div>
-              <div className={styles.pr}>
-                <div className={styles.prHead}>
-                  <span className={styles.prAvatar} aria-hidden="true" />
-                  <span>tam commented on #42</span>
-                </div>
-                <table className={styles.prTable}>
-                  <thead>
-                    <tr>
-                      <th scope="col">metric</th>
-                      <th scope="col">main</th>
-                      <th scope="col">this PR</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>accuracy</td>
-                      <td>0.871</td>
-                      <td>0.884</td>
-                    </tr>
-                    <tr>
-                      <td>loss</td>
-                      <td>0.302</td>
-                      <td>0.287</td>
-                    </tr>
-                    <tr>
-                      <td>train time</td>
-                      <td>41s</td>
-                      <td>44s</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-              <p className={styles.blockCaption}>Retrain on every PR that touches the data.</p>
-            </article>
-
-            <article className={styles.block}>
-              <div className={styles.blockHeader}>
-                <h3 className={styles.blockTitle}>the client is a dependency</h3>
-                <span className={styles.tag}>soon</span>
-              </div>
-              <div className={styles.install}>
-                <span className={styles.installPrompt} aria-hidden="true">
-                  $
-                </span>
-                <code>npm i @acme/models</code>
-              </div>
-              <p className={styles.blockCaption}>
-                Your frontend team installs the model like any dependency.
-              </p>
-            </article>
-          </div>
-        </section>
-
-        <section className={styles.section}>
-          <div className={styles.sectionHead}>
-            <div className={styles.titleRow}>
-              <h2 className={styles.h2}>A card for every run.</h2>
-              <span className={styles.tag}>soon</span>
-            </div>
-          </div>
-
-          <div className={styles.runWrap}>
-            <div className={styles.runCard}>
-              <div className={styles.runTop}>
-                <div className={styles.runBrand}>
-                  <Mark className={styles.runBrandMark} />
-                  <span>tam</span>
-                </div>
-                <div className={styles.runMeta}>
-                  <span>churn.csv</span>
-                  <span>8 epochs, 44s</span>
-                </div>
-              </div>
-
-              <div className={styles.runMetrics}>
-                <div className={styles.metric}>
-                  <span className={styles.metricLabel}>accuracy</span>
-                  <span className={styles.metricValue}>0.884</span>
-                </div>
-                <div className={styles.metric}>
-                  <span className={styles.metricLabel}>loss</span>
-                  <span className={styles.metricValue}>0.287</span>
-                </div>
-                <div className={styles.metric}>
-                  <span className={styles.metricLabel}>epochs</span>
-                  <span className={styles.metricValue}>8</span>
-                </div>
-                <div className={styles.metric}>
-                  <span className={styles.metricLabel}>train time</span>
-                  <span className={styles.metricValue}>44s</span>
-                </div>
-              </div>
-
-              <div className={styles.runCurveWrap}>
-                <svg className={styles.runCurve} viewBox="0 0 640 118" preserveAspectRatio="none">
-                  <line className={styles.runCurveRule} x1="0" y1="116" x2="640" y2="116" />
-                  <path
-                    className={styles.runCurveLine}
-                    d="M8 20C46 26 68 28 104 34C146 42 170 40 210 50C254 62 278 58 320 68C366 80 392 76 432 86C478 97 510 92 550 100C580 106 602 102 620 104"
-                  />
-                </svg>
-                <span className={styles.runCurveDot} />
-              </div>
-
-              <div className={styles.runCommand}>
-                <span className={styles.runCommandPrompt} aria-hidden="true">
-                  $
-                </span>
-                <code>tam train --data ./churn.csv</code>
-              </div>
-            </div>
-            <p className={styles.caption}>every run makes a card you can post.</p>
+            <article className={styles.block}><h3 className={styles.blockTitle}>Bring local data</h3><p className={styles.blockCaption}>CSV, TSV, JSON, JSONL, Parquet, XLSX, and labelled image folders are supported.</p></article>
+            <article className={styles.block}><h3 className={styles.blockTitle}>Train on your machine</h3><p className={styles.blockCaption}>Run local tabular or image classification with visible outputs and saved model metadata.</p></article>
+            <article className={styles.block}><h3 className={styles.blockTitle}>Use the result</h3><p className={styles.blockCaption}>Generate Python or TypeScript clients, or use the local FastAPI server directly.</p></article>
           </div>
         </section>
 
@@ -360,11 +234,15 @@ seed = 42`}</code>
 
       <footer className={styles.footer}>
         <div className={styles.footerInner}>
-          <span>Anything marked soon is not in the repo yet.</span>
+          <span>Local-first model training for developers.</span>
           <div className={styles.footerLinks}>
             <Link href={docsHref} className={styles.footerLink}>
               docs
             </Link>
+            <Link href="/blog" className={styles.footerLink}>blog</Link>
+            <Link href="/security" className={styles.footerLink}>security</Link>
+            <Link href="/privacy" className={styles.footerLink}>privacy</Link>
+            <Link href="/terms" className={styles.footerLink}>terms</Link>
             <a href={repoHref} className={styles.footerLink} target="_blank" rel="noreferrer">
               github
             </a>

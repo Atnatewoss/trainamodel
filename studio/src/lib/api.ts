@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
- * TAM API client. Studio talks to the Python server through this boundary.
+ * tam API client. Studio talks to the Python server through this boundary.
  */
 
 import type {

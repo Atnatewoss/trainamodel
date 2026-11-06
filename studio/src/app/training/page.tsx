@@ -82,12 +82,13 @@ export default function TrainingPage() {
   useEffect(() => {
     let cancelled = false;
     import("@/lib/api").then(({ datasets }) =>
-      datasets.list().then((data: any) => {
+      datasets.list().then((data: unknown) => {
+        const result = data as { datasets?: DatasetInfo[] };
         if (cancelled) return;
-        setSamples(data.datasets || []);
-        setLoaded(data.datasets || []);
+        setSamples(result.datasets || []);
+        setLoaded(result.datasets || []);
         setSelected((prev) =>
-          prev ? prev : data.datasets?.[0] || null
+          prev ? prev : result.datasets?.[0] || null
         );
       })
     ).catch(() => {});
