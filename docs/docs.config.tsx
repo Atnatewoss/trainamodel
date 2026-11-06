@@ -1,6 +1,5 @@
 import { defineDocs, type DocsSearchConfig } from "@farming-labs/docs";
 import { fumadocsRenderer } from "@farming-labs/next/fumadocs-renderer";
-import { MyNote } from "./app/components/my-note";
 import {
   BookOpen,
   Rocket,
@@ -140,9 +139,6 @@ export default defineDocs({
   nav: {
     title: "tam",
     url: "/docs",
-  },
-  components: {
-    MyNote,
   },
   icons: {
     book: <BookOpen size={16} />,
