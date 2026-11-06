@@ -1,0 +1,105 @@
+---
+title: Quickstart
+description: Train the shipped houses dataset and call its generated TypeScript client.
+order: 2
+icon: rocket
+---
+
+# Train and call a local model
+
+By the end of this guide, you will have trained the shipped `houses.csv` regression sample and called its local HTTP API through a generated TypeScript client.
+
+## 1. Install tam
+
+Run this from the repository root.
+
+```bash
+pip install -e .
+```
+
+Check the installed command.
+
+```bash
+tam --version
+# tam 0.1.0
+```
+
+## 2. Train the sample dataset
+
+The repository includes `datasets/houses.csv`. Its target column is `price`.
+
+```bash
+tam train --data ./datasets/houses.csv --target price --epochs 1 --device cpu
+```
+
+The output includes the model directory. The exact loss and model ID vary by run.
+
+```text
+Loading dataset from ./datasets/houses.csv...
+Device: CPU
+Dataset: houses (1000 rows)
+Features: 5 columns, Target: price
+Training complete!
+Model saved to: ~/.tam/models/<model-id>
+```
+
+List models and copy the generated ID.
+
+```bash
+tam models list
+```
+
+```text
+  <model-id>  regression  adam
+```
+
+## 3. Start the local API server
+
+Keep this command running in a second terminal.
+
+```bash
+tam server
+```
+
+```text
+Starting API server on 127.0.0.1:8000...
+```
+
+## 4. Generate and call the TypeScript client
+
+Replace `<model-id>` with the ID from the prior step.
+
+```bash
+tam client --model <model-id> --lang typescript --output houses-client.ts
+```
+
+```text
+Client generated: houses-client.ts
+```
+
+Create `predict.ts` next to the generated file.
+
+```ts
+import { TAMClient } from "./houses-client";
+
+const client = new TAMClient();
+const result = await client.predict({
+  sqft: 2000,
+  bedrooms: 3,
+  bathrooms: 2,
+  age_years: 10,
+  garage: 1,
+});
+
+console.log(result);
+```
+
+Run it with your TypeScript runner. The response has this shape.
+
+```text
+{ prediction: <number> }
+```
+
+If it fails, see [Status and limitations](/docs/status) and `docs/VERIFICATION_AUDIT.md` in the repository.
+
+<small>Verified against tam 0.1.0 on 2026-11-06.</small>

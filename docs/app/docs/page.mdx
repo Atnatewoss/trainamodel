@@ -1,9 +1,23 @@
 ---
-title: tam documentation
-description: Verified documentation for tam.
+title: Introduction
+description: What tam does today, who it is for, and what it is not.
 order: 1
+icon: book
 ---
 
-# tam documentation
+# Train a local tabular model
 
-This documentation site is being rebuilt from the product source of truth. Until the first verified guide set lands, use the repository README and the verification audit for current behavior and known limitations.
+By the end of this documentation, you will be able to train a local tabular model, inspect it in Studio, and call it through the local API.
+
+`tam` is a local Python tool for turning a structured dataset into a PyTorch tabular classifier or regressor. It is for developers who want a small, inspectable training workflow without first building ML infrastructure. It is not yet a hosted AutoML platform, a remote GPU runner, or a trainer for images, audio, or text.
+
+## What works in v0.1.0
+
+- Train tabular classification and regression models from local files.
+- Load CSV, TSV, JSON, JSONL, Parquet, and XLSX tabular data.
+- Use the local CLI, FastAPI server, and Studio dashboard.
+- Generate a Python loader client or a TypeScript HTTP client.
+
+Start with the [Quickstart](/docs/quickstart). Check [Status and limitations](/docs/status) before planning a workflow around a format or feature.
+
+<small>Verified against tam 0.1.0 on 2026-11-06.</small>
