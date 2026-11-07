@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { ChatCircleDots, Key, Laptop } from "@phosphor-icons/react";
 
@@ -29,7 +28,7 @@ export default function SettingsPage() {
         <div className="panel-body space-y-3">
           <p className="text-copy-13 text-muted">Your key is stored in this browser&apos;s session storage. tam does not write it to disk, log it, or send dataset rows with a chat request.</p>
           <div className="space-y-2"><label className="text-label-13" htmlFor="openai-key">OpenAI API key</label><input id="openai-key" type="password" autoComplete="off" className="field font-mono" placeholder="sk-..." value={apiKey} onChange={(event) => { setApiKey(event.target.value); setSaved(false); }} /></div>
-          <div className="flex items-center gap-3"><button type="button" onClick={saveKey} className="btn-primary">Save for this session</button>{saved ? <span className="text-copy-12 text-success">Saved in this browser session.</span> : null}<Link href="/assistant" className="inline-flex items-center gap-1.5 text-label-13 text-accent hover:underline"><ChatCircleDots className="size-4" />Open assistant</Link></div>
+          <div className="flex items-center gap-3"><button type="button" onClick={saveKey} className="btn-primary">Save for this session</button>{saved ? <span className="text-copy-12 text-success">Saved in this browser session.</span> : null}<button type="button" onClick={() => window.dispatchEvent(new CustomEvent("tam:open-assistant"))} className="inline-flex items-center gap-1.5 text-label-13 text-accent hover:underline"><ChatCircleDots className="size-4" />Open assistant</button></div>
         </div>
       </section>
     </div>
