@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -19,6 +20,7 @@ import {
   Trash,
 } from "@phosphor-icons/react";
 import { formatDate } from "@/lib/dates";
+import { models as modelsApi } from "@/lib/api";
 import { formatTask } from "@/lib/model";
 import { useToast } from "@/components/toast/provider";
 
@@ -228,29 +230,25 @@ function ModelCard({
 
 export default function ModelsPage() {
   const { toast } = useToast();
-  const [models, setModels] = useState<TrainedModel[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { data, isLoading: loading } = useQuery({
+    queryKey: ["models"],
+    queryFn: async () => {
+      const res = await modelsApi.list();
+      return (res.models || []) as TrainedModel[];
+    },
+  });
+  const models = useMemo(() => data || [], [data]);
   const [search, setSearch] = useState("");
   const [taskFilter, setTaskFilter] = useState("all");
   const [optimizerFilter, setOptimizerFilter] = useState("all");
   const [sortFilter, setSortFilter] = useState("newest");
   const [showAllRuns, setShowAllRuns] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    import("@/lib/api").then(({ models }) =>
-      models.list().then((data: unknown) => {
-        const result = data as { models?: TrainedModel[] };
-        if (!cancelled) setModels(result.models || []);
-      })
-    ).catch(() => {})
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => modelsApi.delete(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["models"] }),
+  });
 
   const usable = useMemo(
     () => models.filter((m) => m.hasModel !== false || Boolean(m.hfModelId)),
@@ -301,9 +299,7 @@ export default function ModelsPage() {
       return;
     }
     try {
-      const { models: modelsApi } = await import("@/lib/api");
-      await modelsApi.delete(model.id);
-      setModels((prev) => prev.filter((m) => m.id !== model.id));
+      await deleteMutation.mutateAsync(model.id);
       toast(`Deleted ${model.name}`, "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not delete this model", "error");
