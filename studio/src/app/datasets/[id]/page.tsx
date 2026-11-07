@@ -62,7 +62,7 @@ export default function DatasetDetailsPage() {
   }
 
   return (
-    <div className="space-y-5 p-4 lg:p-5 max-w-5xl">
+    <div className="page space-y-5">
       <Link
         href="/datasets"
         className="inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-foreground"
