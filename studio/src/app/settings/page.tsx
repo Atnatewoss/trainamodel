@@ -2,17 +2,24 @@
 
 import { useState } from "react";
 import { ChatCircleDots, Key, Laptop } from "@phosphor-icons/react";
+import { useToast } from "@/components/toast/provider";
 
 const KEY_NAME = "tam-openai-api-key";
 
 export default function SettingsPage() {
+  const { toast } = useToast();
   const [apiKey, setApiKey] = useState("");
   const [saved, setSaved] = useState(false);
 
   function saveKey() {
     const value = apiKey.trim();
-    if (value) sessionStorage.setItem(KEY_NAME, value);
-    else sessionStorage.removeItem(KEY_NAME);
+    if (value) {
+      sessionStorage.setItem(KEY_NAME, value);
+      toast("Saved OpenAI key for this session.", "success");
+    } else {
+      sessionStorage.removeItem(KEY_NAME);
+      toast("Removed OpenAI key from this session.", "info");
+    }
     setSaved(true);
   }
 
