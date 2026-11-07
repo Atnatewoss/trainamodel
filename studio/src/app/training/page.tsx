@@ -175,6 +175,8 @@ export default function TrainingPage() {
   const [maxStep, setMaxStep] = useState(0);
 
   const [device, setDevice] = useState<Device>("auto");
+  const [trainingTarget, setTrainingTarget] = useState<"local" | "remote">("local");
+  const [remoteUrl, setRemoteUrl] = useState("");
   const [task, setTask] = useState("auto");
   const [epochs, setEpochs] = useState(10);
   const [batchSize, setBatchSize] = useState(32);
@@ -431,6 +433,40 @@ export default function TrainingPage() {
         title="Training"
         description="Train from scratch or fine-tune a checkpoint on a local dataset."
       />
+
+      <section className="panel">
+        <div className="panel-body flex flex-wrap items-center gap-3">
+          <span className="text-label-12 text-muted">Training target</span>
+          <div className="flex gap-1.5">
+            {(["local", "remote"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => {
+                  setTrainingTarget(t);
+                  if (t === "local") sessionStorage.removeItem("tam-remote-api-url");
+                  else if (remoteUrl.trim()) sessionStorage.setItem("tam-remote-api-url", remoteUrl.trim());
+                }}
+                className={`btn btn-secondary btn-sm ${trainingTarget === t ? "btn-selected" : ""}`}
+              >
+                {t === "local" ? "Local" : "Remote"}
+              </button>
+            ))}
+          </div>
+          {trainingTarget === "remote" ? (
+            <input
+              type="url"
+              value={remoteUrl}
+              onChange={(e) => {
+                setRemoteUrl(e.target.value);
+                if (e.target.value.trim()) sessionStorage.setItem("tam-remote-api-url", e.target.value.trim());
+              }}
+              placeholder="https://tam-server.example.com"
+              className="field flex-1 min-w-[220px]"
+            />
+          ) : null}
+        </div>
+      </section>
 
       <ol className="grid grid-cols-4 gap-1.5" aria-label="Training steps">
         {steps.map((item, index) => {
