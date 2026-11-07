@@ -1,10 +1,11 @@
 import json
+import math
 import time
 from pathlib import Path
 
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader, TensorDataset, random_split
+from torch.utils.data import DataLoader, Subset, TensorDataset
 
 from src.trainer.device import get_device, device_info
 from src.trainer.models import ImageClassifier, TabularClassifier, TabularRegressor
@@ -20,6 +21,9 @@ CLASSIFICATION_TASKS = {
     TaskType.AUDIO_CLASSIFICATION,
 }
 
+INIT_MODES = ("scratch", "finetune")
+BACKBONE_LR_FACTOR = 0.1
+
 
 class Trainer:
     def __init__(
@@ -34,6 +38,9 @@ class Trainer:
         test_split: float = 0.15,
         task: str | None = None,
         device: str = "auto",
+        init_mode: str = "scratch",
+        base_model_id: str | None = None,
+        freeze_backbone: bool = False,
     ):
         self.dataset = dataset
         self.epochs = epochs
@@ -45,10 +52,16 @@ class Trainer:
         self.test_split = float(test_split)
         self.task_override = task.lower() if task else None
         self.device = get_device(device)
+        self.init_mode = (init_mode or "scratch").lower()
+        self.base_model_id = base_model_id
+        self.freeze_backbone = bool(freeze_backbone)
         self.model = None
         self.history = {"train_loss": [], "val_loss": [], "train_acc": [], "val_acc": []}
         self.split = {}
         self._test_metrics = {}
+        self._transfer = {}
+        self._scheduler = None
+        self._steps_per_epoch = 0
         self.log_lines: list[str] = []
 
     def _log(self, message: str = "") -> None:
@@ -59,17 +72,36 @@ class Trainer:
     def train(self) -> dict:
         ensure_dirs()
 
+        if self.init_mode not in INIT_MODES:
+            raise ValueError(
+                f"Unknown init_mode '{self.init_mode}'. Available: {', '.join(INIT_MODES)}"
+            )
+        if self.init_mode == "finetune" and not self.base_model_id:
+            raise ValueError("Fine-tuning requires a base_model_id.")
+        if self.init_mode == "scratch" and self.base_model_id:
+            raise ValueError("base_model_id is only valid with init_mode='finetune'.")
+        if self.epochs < 1:
+            raise ValueError(f"epochs must be >= 1, got {self.epochs}")
+        if self.batch_size < 1:
+            raise ValueError(f"batch_size must be >= 1, got {self.batch_size}")
+        if self.lr <= 0:
+            raise ValueError(f"lr must be > 0, got {self.lr}")
+
         if not (0.0 <= self.val_split and 0.0 <= self.test_split and self.val_split + self.test_split < 1.0):
             raise ValueError(
                 f"Invalid split: val_split={self.val_split}, test_split={self.test_split}. "
                 "Both must be >= 0 and their sum must be < 1."
             )
 
-        self._model_dir = MODELS_DIR / self.dataset.metadata.id
+        self._model_dir = MODELS_DIR / self._output_model_id()
         self._model_dir.mkdir(parents=True, exist_ok=True)
 
         self._log(f"Device: {device_info(self.device)}")
         self._log(f"Dataset: {self.dataset.metadata.name} ({self.dataset.metadata.num_rows} rows)")
+        self._log(
+            f"Init: {self.init_mode}"
+            + (f" from {self.base_model_id}" if self.init_mode == "finetune" else " (random weights)")
+        )
 
         X, y = self._prepare_data()
         train_loader, val_loader = self._make_loaders(X, y)
@@ -205,34 +237,190 @@ class Trainer:
         if n - n_val - n_test < 1:
             n_val = 0
             n_test = min(n_test, n - 1)
-        n_train = n - n_val - n_test
-        n_train = max(n_train, 0)
+
+        split = TensorDataset(X, y)
+        train_idx, val_idx, test_idx = self._split_indices(y, n_val, n_test)
+
+        if len(train_idx) < 2:
+            raise ValueError(
+                "Training needs at least 2 samples after the split. "
+                "Reduce val_split/test_split or add more rows."
+            )
 
         self.split = {
             "total": int(n),
-            "train": int(n_train),
-            "val": int(n_val),
-            "test": int(n_test),
+            "train": len(train_idx),
+            "val": len(val_idx),
+            "test": len(test_idx),
             "val_fraction": self.val_split,
             "test_fraction": self.test_split,
         }
 
-        train_ds, val_ds, test_ds = random_split(
-            TensorDataset(X, y), [n_train, n_val, n_test],
-            generator=torch.Generator().manual_seed(42),
-        )
+        train_ds = Subset(split, train_idx.tolist())
+        val_ds = Subset(split, val_idx.tolist())
+        test_ds = Subset(split, test_idx.tolist())
 
         self._test_loader = DataLoader(test_ds, batch_size=self.batch_size, shuffle=False)
 
-        train_loader = DataLoader(train_ds, batch_size=self.batch_size, shuffle=True)
+        # BatchNorm1d needs more than one sample per batch in training mode.
+        drop_last = len(train_idx) % self.batch_size == 1
+        train_loader = DataLoader(
+            train_ds, batch_size=self.batch_size, shuffle=True, drop_last=drop_last
+        )
         val_loader = DataLoader(val_ds, batch_size=self.batch_size, shuffle=False)
+        self._steps_per_epoch = len(train_loader)
 
         self._log(
-            f"  Split: train={n_train} ({n_train / n:.1%})  "
-            f"val={n_val} ({n_val / n:.1%})  "
-            f"test={n_test} ({n_test / n:.1%})"
+            f"  Split: train={len(train_idx)} ({len(train_idx) / n:.1%})  "
+            f"val={len(val_idx)} ({len(val_idx) / n:.1%})  "
+            f"test={len(test_idx)} ({len(test_idx) / n:.1%})"
         )
         return train_loader, val_loader
+
+    def _split_indices(self, y: torch.Tensor, n_val: int, n_test: int):
+        """Return deterministic train/val/test indices.
+
+        Classification is stratified per class (as scikit-learn and the
+        Hugging Face Trainer do by default); regression uses a shuffled split.
+        """
+        import numpy as np
+
+        labels = y.detach().cpu().numpy() if hasattr(y, "detach") else np.asarray(y)
+        n = len(labels)
+        rng = np.random.default_rng(42)
+
+        if self._task not in CLASSIFICATION_TASKS:
+            order = rng.permutation(n)
+            return order[n_val + n_test:], order[n_test:n_test + n_val], order[:n_test]
+
+        train_idx: list[int] = []
+        val_idx: list[int] = []
+        test_idx: list[int] = []
+        for label in np.unique(labels):
+            idx = np.flatnonzero(labels == label)
+            rng.shuffle(idx)
+            count = len(idx)
+            class_test = int(round(count * self.test_split))
+            class_val = int(round(count * self.val_split))
+            if count >= 3:
+                class_test = min(class_test, count - 1)
+                class_val = min(class_val, count - 1 - class_test)
+            else:
+                # Too few samples to hold any back without losing the class.
+                class_test = class_val = 0
+            test_idx.extend(idx[:class_test].tolist())
+            val_idx.extend(idx[class_test:class_test + class_val].tolist())
+            train_idx.extend(idx[class_test + class_val:].tolist())
+
+        return np.asarray(train_idx), np.asarray(val_idx), np.asarray(test_idx)
+
+    def _output_model_id(self) -> str:
+        """Keep the base checkpoint intact when fine-tuning on its own dataset."""
+        base_id = self.dataset.metadata.id
+        if self.init_mode != "finetune":
+            return base_id
+        candidate = f"{base_id}_ft"
+        suffix = 2
+        while candidate == self.base_model_id:
+            candidate = f"{base_id}_ft{suffix}"
+            suffix += 1
+        return candidate
+
+    def _head_module(self) -> nn.Module:
+        if isinstance(self.model, ImageClassifier):
+            return self.model.classifier[-1]
+        return self.model.net[-1]
+
+    def _load_base_weights(self) -> None:
+        base_dir = MODELS_DIR / self.base_model_id
+        checkpoint = base_dir / "model.pt"
+        meta_path = base_dir / "metadata.json"
+        if not checkpoint.exists() or not meta_path.exists():
+            raise FileNotFoundError(
+                f"Base model '{self.base_model_id}' has no trained checkpoint to fine-tune from."
+            )
+
+        base_meta = json.loads(meta_path.read_text())
+        base_class = base_meta.get("model_class")
+        if base_class != self.model.__class__.__name__:
+            raise ValueError(
+                f"Base model '{self.base_model_id}' is a {base_class}, but this dataset trains a "
+                f"{self.model.__class__.__name__}. Fine-tuning needs the same architecture."
+            )
+
+        base_state = torch.load(checkpoint, map_location=self.device, weights_only=True)
+        own_state = self.model.state_dict()
+        compatible = {
+            key: tensor
+            for key, tensor in base_state.items()
+            if key in own_state and own_state[key].shape == tensor.shape
+        }
+        self.model.load_state_dict(compatible, strict=False)
+        reinit = [key for key in own_state if key not in compatible]
+
+        head = self._head_module()
+        head_reset = self._head_needs_reset(base_meta)
+        if head_reset:
+            head.reset_parameters()
+            reinit = sorted(set(reinit) | {f"{name}" for name, _ in head.named_parameters()})
+
+        self._transfer = {
+            "base_model_id": self.base_model_id,
+            "transferred_tensors": len(compatible),
+            "reinitialized_tensors": len(reinit),
+            "head_reset": head_reset,
+        }
+        self._log(
+            f"Transfer: {len(compatible)} tensors loaded from {self.base_model_id}, "
+            f"{len(reinit)} re-initialized"
+            + (" (head reset for new label space)" if head_reset else "")
+        )
+
+    def _head_needs_reset(self, base_meta: dict) -> bool:
+        if self._task in CLASSIFICATION_TASKS:
+            return (
+                base_meta.get("num_classes") != self._num_classes
+                or base_meta.get("label_map") != self._label_map
+            )
+        return base_meta.get("target_column") != self._target_name
+
+    def _apply_freezing(self) -> None:
+        if not self.freeze_backbone:
+            return
+        head_ids = {id(p) for p in self._head_module().parameters()}
+        for param in self.model.parameters():
+            param.requires_grad = id(param) in head_ids
+        self._log("Freeze: backbone frozen, training the output head only")
+
+    def _optimizer_groups(self):
+        if self.init_mode != "finetune":
+            return self.model
+        head_ids = {id(p) for p in self._head_module().parameters()}
+        backbone = [
+            p for p in self.model.parameters() if p.requires_grad and id(p) not in head_ids
+        ]
+        head = [p for p in self._head_module().parameters() if p.requires_grad]
+        groups = []
+        if backbone:
+            groups.append({"params": backbone, "lr": self.lr * BACKBONE_LR_FACTOR})
+        if head:
+            groups.append({"params": head, "lr": self.lr})
+        return groups or self.model
+
+    def _build_scheduler(self):
+        if self.init_mode != "finetune" or self._steps_per_epoch < 1:
+            return None
+        total = self.epochs * self._steps_per_epoch
+        warmup = max(1, total // 10)
+
+        def lr_lambda(step: int) -> float:
+            if step < warmup:
+                return (step + 1) / warmup
+            progress = (step - warmup) / max(1, total - warmup)
+            return 0.1 + 0.9 * 0.5 * (1.0 + math.cos(math.pi * min(progress, 1.0)))
+
+        self._log(f"Schedule: linear warmup {warmup} steps, cosine decay to 10% of peak lr")
+        return torch.optim.lr_scheduler.LambdaLR(self.optimizer, lr_lambda)
 
     def _build_model(self, input_dim: int):
         task = self._task
@@ -240,26 +428,25 @@ class Trainer:
         if task == TaskType.IMAGE_CLASSIFICATION:
             self.model = ImageClassifier(self._num_classes).to(self.device)
             self.criterion = nn.CrossEntropyLoss()
-            self.optimizer = build_optimizer(
-                self.optimizer_name, self.model, lr=self.lr, **self.optimizer_kwargs
-            )
-            params = sum(p.numel() for p in self.model.parameters())
-            self._log(f"Model: {self.model.__class__.__name__} ({params:,} params)")
-            self._log(f"Optimizer: {self.optimizer.__class__.__name__} ({self.optimizer_name})")
-            return
-        if task in CLASSIFICATION_TASKS:
+        elif task in CLASSIFICATION_TASKS:
             self.model = TabularClassifier(input_dim, self._num_classes).to(self.device)
             self.criterion = nn.CrossEntropyLoss()
         else:
             self.model = TabularRegressor(input_dim).to(self.device)
             self.criterion = nn.MSELoss()
 
+        if self.init_mode == "finetune":
+            self._load_base_weights()
+            self._apply_freezing()
+
         self.optimizer = build_optimizer(
-            self.optimizer_name, self.model, lr=self.lr, **self.optimizer_kwargs
+            self.optimizer_name, self._optimizer_groups(), lr=self.lr, **self.optimizer_kwargs
         )
+        self._scheduler = self._build_scheduler()
 
         params = sum(p.numel() for p in self.model.parameters())
-        self._log(f"Model: {self.model.__class__.__name__} ({params:,} params)")
+        trainable = sum(p.numel() for p in self.model.parameters() if p.requires_grad)
+        self._log(f"Model: {self.model.__class__.__name__} ({params:,} params, {trainable:,} trainable)")
         self._log(f"Optimizer: {self.optimizer.__class__.__name__} ({self.optimizer_name})")
 
     def _fit(self, train_loader, val_loader):
@@ -301,11 +488,18 @@ class Trainer:
             test_line += f", acc={test_acc:.2%}"
         self._log("\n" + test_line)
 
+    def _set_model_mode(self, train: bool) -> None:
+        self.model.train(train)
+        if train and self.freeze_backbone:
+            # Frozen BatchNorm/dropout layers must stay in inference mode.
+            self.model.eval()
+            self._head_module().train()
+
     def _run_epoch(self, loader, train: bool) -> tuple[float, float | None]:
         if len(loader.dataset) == 0:
             return 0.0, None
 
-        self.model.train() if train else self.model.eval()
+        self._set_model_mode(train)
 
         total_loss = 0.0
         correct = 0
@@ -327,6 +521,8 @@ class Trainer:
                     self.optimizer.zero_grad()
                     loss.backward()
                     self.optimizer.step()
+                    if self._scheduler is not None:
+                        self._scheduler.step()
 
                 total_loss += loss.item() * len(X_batch)
 
@@ -366,6 +562,10 @@ class Trainer:
             "num_params": int(sum(p.numel() for p in self.model.parameters())),
             "target_column": self._target_name,
             "label_map": self._label_map,
+            "init_mode": self.init_mode,
+            "base_model_id": self.base_model_id,
+            "freeze_backbone": self.freeze_backbone,
+            "transfer": self._transfer,
             "epochs": self.epochs,
             "batch_size": self.batch_size,
             "lr": self.lr,

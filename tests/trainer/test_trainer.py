@@ -76,6 +76,16 @@ def test_metadata_on_disk():
     assert meta["label_map"]
 
 
+def test_classification_split_is_stratified():
+    ds = _dataset("fruits.csv")
+    trainer = Trainer(ds, epochs=1, val_split=0.2, test_split=0.2, device="cpu")
+    trainer.train()
+
+    test_ds = trainer._test_loader.dataset
+    labels = test_ds.dataset.tensors[1][test_ds.indices]
+    assert set(labels.tolist()) == set(range(trainer._num_classes))
+
+
 def test_hyperparameters_drive_the_training_run():
     ds = _dataset("fruits.csv")
     trainer = Trainer(

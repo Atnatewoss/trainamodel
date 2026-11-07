@@ -47,6 +47,8 @@ class ModelService:
                     "optimizer": meta.get("optimizer"),
                     "epochs": meta.get("epochs"),
                     "created_at": meta.get("created_at"),
+                    "init_mode": meta.get("init_mode", "scratch"),
+                    "base_model_id": meta.get("base_model_id"),
                 })
         return models
 

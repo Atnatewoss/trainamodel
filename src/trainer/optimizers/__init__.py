@@ -70,7 +70,8 @@ def build_optimizer(
 
     Args:
         name: One of ``available_optimizers()`` (case-insensitive).
-        model: A ``torch.nn.Module`` whose parameters will be optimized.
+        model: A ``torch.nn.Module`` or an iterable of torch param groups.
+            Module parameters with ``requires_grad=False`` are excluded.
         lr: Optional learning rate override. Falls back to the optimizer default.
         **kwargs: Extra optimizer-specific kwargs (e.g. momentum, weight_decay).
     """
@@ -81,7 +82,13 @@ def build_optimizer(
         )
 
     params = _normalize_kwargs(key, lr, kwargs)
-    return _optimizer_classes()[key](model.parameters(), **params)
+    if hasattr(model, "parameters"):
+        groups = [p for p in model.parameters() if p.requires_grad]
+        if not groups:
+            raise ValueError("No trainable parameters: every layer is frozen.")
+    else:
+        groups = model
+    return _optimizer_classes()[key](groups, **params)
 
 
 __all__ = ["available_optimizers", "build_optimizer", "OPTIMIZER_DEFAULTS"]

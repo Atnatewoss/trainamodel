@@ -112,6 +112,10 @@ function normalizeModelSummary(raw: any): ModelSummary {
     hasModel: Boolean(raw.has_model ?? raw.hasModel),
     datasetId: raw.dataset_id || raw.datasetId || "",
     hfModelId: raw.hf_model_id || raw.hfModelId || null,
+    tamCompatible:
+      raw.tam_compatible ?? raw.tamCompatible ?? !(raw.hf_model_id || raw.hfModelId),
+    initMode: raw.init_mode || "scratch",
+    baseModelId: raw.base_model_id || raw.baseModelId || null,
   };
 }
 
@@ -211,6 +215,9 @@ export const training = {
     test_split?: number;
     device?: string;
     target?: string;
+    init_mode?: "scratch" | "finetune";
+    base_model_id?: string | null;
+    freeze_backbone?: boolean;
   }) =>
     apiFetch("/training", {
       method: "POST",

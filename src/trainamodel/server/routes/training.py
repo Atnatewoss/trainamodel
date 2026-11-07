@@ -2,7 +2,7 @@
 
 import structlog
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from src.services.training import TrainingService, TrainingNotFoundError, DatasetNotFoundError
 
@@ -17,15 +17,18 @@ class TrainRequest(BaseModel):
     source: str | None = None
     name: str | None = None
     task: str | None = None
-    epochs: int = 10
-    batch_size: int = 32
-    lr: float = 0.001
+    epochs: int = Field(default=10, ge=1, le=10000)
+    batch_size: int = Field(default=32, ge=1, le=8192)
+    lr: float = Field(default=0.001, gt=0, le=10)
     optimizer: str = "adam"
     optimizer_kwargs: dict | None = None
-    val_split: float = 0.15
-    test_split: float = 0.15
+    val_split: float = Field(default=0.15, ge=0, le=0.9)
+    test_split: float = Field(default=0.15, ge=0, le=0.9)
     device: str = "auto"
     target: str | None = None
+    init_mode: str = Field(default="scratch", pattern="^(scratch|finetune)$")
+    base_model_id: str | None = None
+    freeze_backbone: bool = False
 
 
 @router.get("")
@@ -60,13 +63,24 @@ def get_model(model_id: str) -> dict:
         "split": meta.get("split"),
         "test": meta.get("test"),
         "history": meta.get("history"),
+        "init_mode": meta.get("init_mode", "scratch"),
+        "base_model_id": meta.get("base_model_id"),
+        "freeze_backbone": meta.get("freeze_backbone", False),
+        "transfer": meta.get("transfer"),
         "created_at": meta.get("created_at"),
     }
 
 
 @router.post("")
 def start_training(req: TrainRequest) -> dict:
-    log.info("training_started", dataset_id=req.dataset_id, task=req.task, epochs=req.epochs)
+    log.info(
+        "training_started",
+        dataset_id=req.dataset_id,
+        task=req.task,
+        epochs=req.epochs,
+        init_mode=req.init_mode,
+        base_model_id=req.base_model_id,
+    )
 
     try:
         result = svc.start(
@@ -83,9 +97,16 @@ def start_training(req: TrainRequest) -> dict:
             test_split=req.test_split,
             device=req.device,
             target=req.target,
+            init_mode=req.init_mode,
+            base_model_id=req.base_model_id,
+            freeze_backbone=req.freeze_backbone,
         )
     except DatasetNotFoundError:
         raise HTTPException(status_code=404, detail="Dataset not found")
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
         log.exception("training_failed", error=str(e))
         raise HTTPException(status_code=500, detail=str(e))

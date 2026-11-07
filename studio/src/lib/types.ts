@@ -52,6 +52,9 @@ export interface ModelSummary {
   hasModel?: boolean;
   datasetId?: string;
   hfModelId?: string | null;
+  tamCompatible?: boolean;
+  initMode?: "scratch" | "finetune";
+  baseModelId?: string | null;
 }
 
 export interface ModelDetail extends ModelSummary {
@@ -75,6 +78,8 @@ export interface RunResult {
     test?: Record<string, number | null>;
     model_path?: string;
     plot_path?: string;
+    init_mode?: "scratch" | "finetune";
+    base_model_id?: string | null;
   };
   model_dir?: string;
 }

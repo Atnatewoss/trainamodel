@@ -46,6 +46,9 @@ class TrainingService:
         test_split: float = 0.15,
         device: str = "auto",
         target: str | None = None,
+        init_mode: str = "scratch",
+        base_model_id: str | None = None,
+        freeze_backbone: bool = False,
     ) -> dict:
         """Run a training job synchronously and return the result dict.
 
@@ -74,6 +77,9 @@ class TrainingService:
             test_split=test_split,
             device=device,
             task=task,
+            init_mode=init_mode,
+            base_model_id=base_model_id,
+            freeze_backbone=freeze_backbone,
         )
 
         start_time = time.time()
@@ -109,6 +115,8 @@ class TrainingService:
                     "optimizer": meta.get("optimizer"),
                     "epochs": meta.get("epochs"),
                     "created_at": meta.get("created_at"),
+                    "init_mode": meta.get("init_mode", "scratch"),
+                    "base_model_id": meta.get("base_model_id"),
                 })
         return models
 

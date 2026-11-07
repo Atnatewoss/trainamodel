@@ -270,9 +270,6 @@ const p = await churn.predict({
               docs
             </Link>
             <Link href="/blog" className={styles.footerLink}>blog</Link>
-            <Link href="/security" className={styles.footerLink}>security</Link>
-            <Link href="/privacy" className={styles.footerLink}>privacy</Link>
-            <Link href="/terms" className={styles.footerLink}>terms</Link>
             <a href={repoHref} className={styles.footerLink} target="_blank" rel="noreferrer">
               github
             </a>

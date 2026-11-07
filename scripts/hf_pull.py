@@ -13,7 +13,11 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-TAM_DIR = Path.home() / ".tam" / "models"
+TAM_DIR = Path(os.environ.get("TAM_HOME", Path.home() / ".tam")) / "models"
+
+# Checkpoints saved by this project can be fine-tuned when a Hub repo ships
+# them together with their metadata.json.
+TAM_MODEL_CLASSES = {"TabularClassifier", "TabularRegressor", "ImageClassifier"}
 
 
 def error(msg: str) -> None:
@@ -93,6 +97,17 @@ def count_parameters(model_dir: Path) -> int | None:
     return total if found else None
 
 
+def tam_metadata(model_dir: Path) -> dict | None:
+    """Return checkpoint metadata when the snapshot is a trainable TAM model."""
+    if not (model_dir / "model.pt").exists():
+        return None
+    try:
+        meta = json.loads((model_dir / "metadata.json").read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    return meta if meta.get("model_class") in TAM_MODEL_CLASSES else None
+
+
 def main() -> int:
     try:
         cfg = json.load(sys.stdin)
@@ -161,30 +176,44 @@ def main() -> int:
             if tag.startswith("library:"):
                 result["library_name"] = tag.split(":", 1)[1]
 
-    metadata = {
+    checkpoint_meta = tam_metadata(Path(downloaded_path))
+    if checkpoint_meta is not None:
+        # Keep the checkpoint's own contract so tam can load and fine-tune it.
+        metadata = checkpoint_meta
+        result["tam_compatible"] = True
+    else:
+        metadata = {
+            "id": f"hf_{safe_name}",
+            "dataset_name": model_id,
+            "task_type": result["pipeline_tag"] or "unknown",
+            "model_class": result["library_name"] or "HuggingFaceModel",
+            "target_column": "",
+            "num_features": 0,
+            "num_classes": 0,
+            "label_map": {},
+            "epochs": 0,
+            "batch_size": 0,
+            "lr": 0,
+            "optimizer": "",
+            "optimizer_kwargs": {},
+            "split": {},
+            "device": "",
+            "history": {},
+            "test": {},
+            "created_at": datetime.now().isoformat(timespec="seconds"),
+            "tam_compatible": False,
+        }
+
+    metadata.update({
         "id": f"hf_{safe_name}",
-        "dataset_name": model_id,
-        "task_type": result["pipeline_tag"] or "unknown",
-        "model_class": result["library_name"] or "HuggingFaceModel",
-        "target_column": "",
-        "num_features": 0,
-        "num_classes": 0,
-        "label_map": {},
-        "epochs": 0,
-        "batch_size": 0,
-        "lr": 0,
-        "optimizer": "",
-        "optimizer_kwargs": {},
-        "split": {},
-        "device": "",
-        "history": {},
-        "test": {},
-        "created_at": datetime.now().isoformat(timespec="seconds"),
         "hf_model_id": model_id,
         "size_bytes": total_size,
-        "num_params": result["num_params"],
-    }
+        "num_params": result["num_params"] or metadata.get("num_params"),
+        "created_at": metadata.get("created_at")
+        or datetime.now().isoformat(timespec="seconds"),
+    })
     (model_dir / "metadata.json").write_text(json.dumps(metadata, indent=2))
+    result["tam_compatible"] = bool(checkpoint_meta)
 
     print("\nTAM_RESULT " + json.dumps(result))
     return 0

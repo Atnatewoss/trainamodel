@@ -227,6 +227,9 @@ def list_models() -> dict:
             model["num_classes"] = meta.get("num_classes", 0)
             model["dataset_id"] = meta.get("dataset_id", "")
             model["hf_model_id"] = meta.get("hf_model_id")
+            model["tam_compatible"] = meta.get("tam_compatible", not model["hf_model_id"])
+            model["init_mode"] = meta.get("init_mode", "scratch")
+            model["base_model_id"] = meta.get("base_model_id")
         model["size_mb"] = _size_mb(model_dir, meta)
         model["num_params"] = _num_params(meta)
         model["has_plot"] = (model_dir / "training_curves.png").exists()
@@ -264,6 +267,8 @@ def get_model(model_id: str) -> dict:
         "num_features": meta.get("num_features"),
         "num_classes": meta.get("num_classes"),
         "num_params": _num_params(meta),
+        "tam_compatible": meta.get("tam_compatible", not meta.get("hf_model_id")),
+        "hf_model_id": meta.get("hf_model_id"),
         "target_column": meta.get("target_column"),
         "label_map": meta.get("label_map", {}),
         "epochs": meta.get("epochs"),
