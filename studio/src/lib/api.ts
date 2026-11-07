@@ -11,12 +11,20 @@ import type {
 } from "./types";
 import { formatBytes, filenameFromPath } from "./model";
 
-export const API_BASE = process.env.TAM_API_URL || "http://localhost:8000";
+export function getApiBase(): string {
+  if (typeof window !== "undefined") {
+    const override = sessionStorage.getItem("tam-remote-api-url");
+    if (override) return override;
+  }
+  return process.env.TAM_API_URL || "http://localhost:8000";
+}
+
+export const API_BASE = getApiBase();
 
 async function apiFetch(path: string, options?: RequestInit) {
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    res = await fetch(`${getApiBase()}${path}`, {
       ...options,
       headers: {
         "Content-Type": "application/json",
@@ -24,7 +32,7 @@ async function apiFetch(path: string, options?: RequestInit) {
       },
     });
   } catch {
-    throw new Error(`Cannot reach the local tam API at ${API_BASE}. Start it with tam studio or tam server.`);
+    throw new Error(`Cannot reach the tam API at ${getApiBase()}. Start it with tam studio or tam server.`);
   }
 
   if (!res.ok) {
