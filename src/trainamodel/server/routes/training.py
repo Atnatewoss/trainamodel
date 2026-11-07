@@ -95,6 +95,7 @@ def start_training(req: TrainRequest) -> dict:
         "status": result["status"],
         "summary": result["summary"],
         "model_dir": result["model_dir"],
+        "logs": result.get("logs", ""),
     }
 
 

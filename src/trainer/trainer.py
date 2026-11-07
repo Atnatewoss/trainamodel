@@ -49,6 +49,12 @@ class Trainer:
         self.history = {"train_loss": [], "val_loss": [], "train_acc": [], "val_acc": []}
         self.split = {}
         self._test_metrics = {}
+        self.log_lines: list[str] = []
+
+    def _log(self, message: str = "") -> None:
+        """Record a training log line and mirror it to stdout."""
+        self.log_lines.append(message)
+        print(message)
 
     def train(self) -> dict:
         ensure_dirs()
@@ -62,8 +68,8 @@ class Trainer:
         self._model_dir = MODELS_DIR / self.dataset.metadata.id
         self._model_dir.mkdir(parents=True, exist_ok=True)
 
-        print(f"Device: {device_info(self.device)}")
-        print(f"Dataset: {self.dataset.metadata.name} ({self.dataset.metadata.num_rows} rows)")
+        self._log(f"Device: {device_info(self.device)}")
+        self._log(f"Dataset: {self.dataset.metadata.name} ({self.dataset.metadata.num_rows} rows)")
 
         X, y = self._prepare_data()
         train_loader, val_loader = self._make_loaders(X, y)
@@ -79,6 +85,7 @@ class Trainer:
             "test": self._test_metrics,
             "model_path": str(self._model_dir),
             "plot_path": str(self._model_dir / PLOT_FILENAME),
+            "logs": "\n".join(self.log_lines),
         }
 
     def _prepare_data(self) -> tuple[torch.Tensor, torch.Tensor]:
@@ -121,7 +128,7 @@ class Trainer:
         self._label_map = meta.label_map
         if self._num_classes < 2:
             raise ValueError("Image classification requires at least two labels")
-        print(f"Images: {len(X)} files, Classes: {self._num_classes}")
+        self._log(f"Images: {len(X)} files, Classes: {self._num_classes}")
         return X, y
 
     def _prepare_tabular(self, data: dict, meta) -> tuple[torch.Tensor, torch.Tensor]:
@@ -171,7 +178,7 @@ class Trainer:
         self._num_features = X.shape[1]
         self._num_classes = int(torch.unique(y).numel()) if is_classification else 0
 
-        print(f"Features: {X.shape[1]} columns, Target: {target}")
+        self._log(f"Features: {X.shape[1]} columns, Target: {target}")
 
         return X, y
 
@@ -220,7 +227,7 @@ class Trainer:
         train_loader = DataLoader(train_ds, batch_size=self.batch_size, shuffle=True)
         val_loader = DataLoader(val_ds, batch_size=self.batch_size, shuffle=False)
 
-        print(
+        self._log(
             f"  Split: train={n_train} ({n_train / n:.1%})  "
             f"val={n_val} ({n_val / n:.1%})  "
             f"test={n_test} ({n_test / n:.1%})"
@@ -237,8 +244,8 @@ class Trainer:
                 self.optimizer_name, self.model, lr=self.lr, **self.optimizer_kwargs
             )
             params = sum(p.numel() for p in self.model.parameters())
-            print(f"Model: {self.model.__class__.__name__} ({params:,} params)")
-            print(f"Optimizer: {self.optimizer.__class__.__name__} ({self.optimizer_name})")
+            self._log(f"Model: {self.model.__class__.__name__} ({params:,} params)")
+            self._log(f"Optimizer: {self.optimizer.__class__.__name__} ({self.optimizer_name})")
             return
         if task in CLASSIFICATION_TASKS:
             self.model = TabularClassifier(input_dim, self._num_classes).to(self.device)
@@ -252,11 +259,11 @@ class Trainer:
         )
 
         params = sum(p.numel() for p in self.model.parameters())
-        print(f"Model: {self.model.__class__.__name__} ({params:,} params)")
-        print(f"Optimizer: {self.optimizer.__class__.__name__} ({self.optimizer_name})")
+        self._log(f"Model: {self.model.__class__.__name__} ({params:,} params)")
+        self._log(f"Optimizer: {self.optimizer.__class__.__name__} ({self.optimizer_name})")
 
     def _fit(self, train_loader, val_loader):
-        print(f"\nTraining for {self.epochs} epochs...\n")
+        self._log(f"\nTraining for {self.epochs} epochs...\n")
 
         for epoch in range(1, self.epochs + 1):
             t0 = time.time()
@@ -276,7 +283,7 @@ class Trainer:
                 acc_str = f"acc={train_acc:.2%}/n/a"
             else:
                 acc_str = f"acc={train_acc:.2%}/{val_acc:.2%}"
-            print(
+            self._log(
                 f"  epoch {epoch:3d}/{self.epochs} | "
                 f"loss={train_loss:.4f}/{val_loss:.4f} | "
                 f"{acc_str} | {dt:.1f}s"
@@ -289,10 +296,10 @@ class Trainer:
             metric_key = "accuracy" if test_acc is not None else "mse"
             self._test_metrics = {"loss": test_loss, metric_key: test_acc if test_acc is not None else test_loss}
 
-        print(f"\nTest: loss={test_loss:.4f}", end="")
+        test_line = f"Test: loss={test_loss:.4f}"
         if test_acc is not None:
-            print(f", acc={test_acc:.2%}", end="")
-        print()
+            test_line += f", acc={test_acc:.2%}"
+        self._log("\n" + test_line)
 
     def _run_epoch(self, loader, train: bool) -> tuple[float, float | None]:
         if len(loader.dataset) == 0:
@@ -342,9 +349,9 @@ class Trainer:
                 optimizer=self.optimizer_name,
                 epochs=self.epochs,
             )
-            print(f"Plot: {plot_path}")
+            self._log(f"Plot: {plot_path}")
         except Exception as e:
-            print(f"Warning: could not render training curves: {e}")
+            self._log(f"Warning: could not render training curves: {e}")
 
     def _save(self):
         torch.save(self.model.state_dict(), self._model_dir / "model.pt")
@@ -356,6 +363,7 @@ class Trainer:
             "model_class": self.model.__class__.__name__,
             "num_features": self._num_features,
             "num_classes": self._num_classes,
+            "num_params": int(sum(p.numel() for p in self.model.parameters())),
             "target_column": self._target_name,
             "label_map": self._label_map,
             "epochs": self.epochs,
@@ -373,7 +381,7 @@ class Trainer:
         with open(self._model_dir / "metadata.json", "w") as f:
             json.dump(meta, f, indent=2)
 
-        print(f"Saved to: {self._model_dir}")
+        self._log(f"Saved to: {self._model_dir}")
 
 
 __all__ = ["Trainer", "available_optimizers"]

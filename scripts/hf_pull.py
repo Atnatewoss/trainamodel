@@ -8,6 +8,7 @@ Saves to ~/.tam/models/hf_<model_name>/ and emits TAM_RESULT <json> on stdout.
 """
 
 import json
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -18,6 +19,78 @@ TAM_DIR = Path.home() / ".tam" / "models"
 def error(msg: str) -> None:
     """Print an error JSON to stdout so the API can parse it."""
     print(json.dumps({"error": msg}))
+
+
+def friendly_error(model_id: str, exc: Exception) -> str:
+    """Turn hub exceptions into a next step the user can act on."""
+    name = type(exc).__name__
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    if "Gated" in name or status in (401, 403):
+        return (
+            f"'{model_id}' is gated or private. Accept its license on huggingface.co "
+            "and set HF_TOKEN before downloading."
+        )
+    if "NotFound" in name or status == 404:
+        return f"'{model_id}' was not found on the Hugging Face Hub. Check the owner/name."
+    return f"Could not load '{model_id}' from Hugging Face: {exc}"
+
+
+def directory_size(path: Path) -> int:
+    """Downloaded bytes, excluding Hugging Face's local cache metadata."""
+    if not path.exists():
+        return 0
+    return sum(
+        item.stat().st_size
+        for item in path.rglob("*")
+        if item.is_file() and ".cache" not in item.parts
+    )
+
+
+def count_parameters(model_dir: Path) -> int | None:
+    """Count parameters from safetensors headers, falling back to PyTorch weights."""
+    total = 0
+    found = False
+
+    for path in model_dir.rglob("*.safetensors"):
+        try:
+            with path.open("rb") as handle:
+                header_length = int.from_bytes(handle.read(8), "little")
+                header = json.loads(handle.read(header_length))
+        except Exception:
+            continue
+        for key, value in header.items():
+            if key == "__metadata__":
+                continue
+            shape = value.get("shape") or []
+            count = 1
+            for dimension in shape:
+                count *= int(dimension)
+            total += count
+            found = True
+
+    if found:
+        return total
+
+    try:
+        import torch
+
+        for path in model_dir.rglob("pytorch_model*.bin"):
+            if path.stat().st_size > 1024**3:
+                continue
+            try:
+                state = torch.load(path, map_location="cpu", mmap=True, weights_only=True)
+            except Exception:
+                # Older checkpoints cannot be memory-mapped; these are small
+                # enough (checked above) to load normally.
+                state = torch.load(path, map_location="cpu", weights_only=True)
+            for value in state.values():
+                if hasattr(value, "numel"):
+                    total += int(value.numel())
+                    found = True
+    except Exception:
+        pass
+
+    return total if found else None
 
 
 def main() -> int:
@@ -36,8 +109,10 @@ def main() -> int:
     try:
         from huggingface_hub import snapshot_download, model_info
     except ImportError:
-        error("huggingface_hub not installed. Run: pip install huggingface_hub")
+        error("huggingface_hub not installed. Run: pip install -e '.[integrations]'")
         return 1
+
+    token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
 
     # Create a safe directory name
     safe_name = model_id.replace("/", "_").replace("\\", "_")
@@ -45,28 +120,28 @@ def main() -> int:
     model_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        info = model_info(model_id)
+        info = model_info(model_id, token=token)
     except Exception as e:
-        error(f"Could not find model '{model_id}': {e}")
+        error(friendly_error(model_id, e))
         return 1
 
     try:
         downloaded_path = snapshot_download(
             repo_id=model_id,
+            token=token,
             local_dir=str(model_dir),
             ignore_patterns=["*.md", "*.txt", "*.log", ".git/*"],
         )
     except Exception as e:
-        error(f"Failed to download model: {e}")
+        error(friendly_error(model_id, e))
         return 1
 
-    # Calculate total size
-    total_size = 0
-    file_count = 0
-    for f in Path(downloaded_path).rglob("*"):
-        if f.is_file():
-            total_size += f.stat().st_size
-            file_count += 1
+    total_size = directory_size(Path(downloaded_path))
+    file_count = sum(
+        1
+        for f in Path(downloaded_path).rglob("*")
+        if f.is_file() and ".cache" not in f.parts
+    )
 
     result = {
         "model_id": model_id,
@@ -74,13 +149,14 @@ def main() -> int:
         "path": str(downloaded_path),
         "size_bytes": total_size,
         "file_count": file_count,
+        "num_params": count_parameters(Path(downloaded_path)),
         "tags": getattr(info, "tags", []) or [],
         "pipeline_tag": getattr(info, "pipeline_tag", None),
-        "library_name": None,
+        "library_name": getattr(info, "library_name", None),
     }
 
-    # Try to extract library info from tags
-    if result["tags"]:
+    # Try to extract library info from tags when the Hub did not report it.
+    if not result["library_name"] and result["tags"]:
         for tag in result["tags"]:
             if tag.startswith("library:"):
                 result["library_name"] = tag.split(":", 1)[1]
@@ -105,6 +181,8 @@ def main() -> int:
         "test": {},
         "created_at": datetime.now().isoformat(timespec="seconds"),
         "hf_model_id": model_id,
+        "size_bytes": total_size,
+        "num_params": result["num_params"],
     }
     (model_dir / "metadata.json").write_text(json.dumps(metadata, indent=2))
 

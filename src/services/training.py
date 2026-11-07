@@ -87,6 +87,7 @@ class TrainingService:
             "summary": result,
             "duration": duration,
             "model_dir": model_dir,
+            "logs": result.get("logs", ""),
         }
 
     def list(self) -> list[dict]:

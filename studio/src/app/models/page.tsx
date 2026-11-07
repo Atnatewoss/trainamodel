@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -20,46 +19,68 @@ import {
   X,
   ArrowUpRight,
   Play,
+  Trash,
 } from "@phosphor-icons/react";
 import { formatDate } from "@/lib/dates";
-import { formatTask } from "@/lib/model";
+import { formatBytes, formatTask } from "@/lib/model";
 import { useToast } from "@/components/toast/provider";
 
 interface TrainedModel {
   id: string;
   name: string;
   task: string;
-  model_class: string;
+  modelClass: string;
   optimizer: string;
   epochs: number;
-  lr: number;
-  target_column: string;
-  device: string;
-  created_at: string;
+  createdAt: string;
+  targetColumn: string;
   split: {
-    total: number;
-    train: number;
-    val: number;
-    test: number;
+    total?: number;
+    train?: number;
+    val?: number;
+    test?: number;
   };
   test: Record<string, number | string | null>;
-  num_features: number;
-  num_classes: number;
-  size_mb: number | null;
-  has_plot: boolean;
+  numFeatures: number;
+  numClasses: number;
+  sizeMb: number | null;
+  numParams?: number | null;
+  hasPlot: boolean;
+  hasModel?: boolean;
+  datasetId?: string;
+  hfModelId?: string | null;
+}
+
+function formatParams(value?: number | null) {
+  if (!value) return "—";
+  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)}B`;
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
+  return value.toLocaleString();
 }
 
 function splitFractions(m: TrainedModel) {
-  const total = m.split?.train + m.split?.val + m.split?.test || 0;
+  const train = m.split?.train ?? 0;
+  const val = m.split?.val ?? 0;
+  const test = m.split?.test ?? 0;
+  const total = train + val + test;
   if (!total) return null;
   return {
-    train: (m.split.train / total) * 100,
-    val: (m.split.val / total) * 100,
-    test: (m.split.test / total) * 100,
+    train: (train / total) * 100,
+    val: (val / total) * 100,
+    test: (test / total) * 100,
   };
 }
 
-function ModelCard({ model, index }: { model: TrainedModel; index: number }) {
+function ModelCard({
+  model,
+  index,
+  onDelete,
+}: {
+  model: TrainedModel;
+  index: number;
+  onDelete: (model: TrainedModel) => void;
+}) {
   const router = useRouter();
   const fracs = splitFractions(model);
   const hasAcc = "accuracy" in model.test;
@@ -85,9 +106,9 @@ function ModelCard({ model, index }: { model: TrainedModel; index: number }) {
   return (
     <div 
       onClick={() => router.push(`/models/${model.id}`)}
-      className="rounded-lg border border-border bg-surface overflow-hidden hover:border-accent/50 hover:shadow-sm cursor-pointer transition-all group"
+      className="group h-full cursor-pointer overflow-hidden rounded-lg border border-border bg-surface transition-all hover:border-accent/50 hover:shadow-sm"
     >
-      <div className="p-4 space-y-3">
+      <div className="space-y-3 p-3.5">
         <div className="flex items-start justify-between">
           <div className="flex items-start gap-3">
             <span className="text-[11px] font-mono text-muted mt-0.5 w-4 shrink-0">{index + 1}.</span>
@@ -110,11 +131,14 @@ function ModelCard({ model, index }: { model: TrainedModel; index: number }) {
             <Table className="w-3 h-3" />
             {model.split?.total?.toLocaleString() ?? "?"} rows
           </span>
-          {model.target_column && (
+          {model.targetColumn && (
             <span className="flex items-center gap-1 text-[11px] text-muted bg-surface-raised px-2 py-0.5 rounded-full">
               <Hash className="w-3 h-3" />
-              target: {model.target_column}
+              target: {model.targetColumn}
             </span>
+          )}
+          {model.hfModelId && (
+            <span className="chip chip-accent">Hub snapshot</span>
           )}
         </div>
 
@@ -136,7 +160,23 @@ function ModelCard({ model, index }: { model: TrainedModel; index: number }) {
           <div className="p-2 rounded-lg bg-surface-raised">
             <p className="text-muted">Size</p>
             <p className="font-mono text-sm text-foreground mt-0.5">
-              {model.size_mb ? `${model.size_mb.toFixed(1)} MB` : "—"}
+              {model.sizeMb
+                ? model.sizeMb < 0.1
+                  ? `${Math.max(1, Math.round(model.sizeMb * 1024))} KB`
+                  : `${model.sizeMb.toFixed(1)} MB`
+                : "—"}
+            </p>
+          </div>
+          <div className="p-2 rounded-lg bg-surface-raised">
+            <p className="text-muted">Parameters</p>
+            <p className="font-mono text-sm text-foreground mt-0.5">
+              {formatParams(model.numParams)}
+            </p>
+          </div>
+          <div className="p-2 rounded-lg bg-surface-raised">
+            <p className="text-muted">Target</p>
+            <p className="font-mono text-sm text-foreground mt-0.5 truncate">
+              {model.targetColumn || "—"}
             </p>
           </div>
         </div>
@@ -152,33 +192,37 @@ function ModelCard({ model, index }: { model: TrainedModel; index: number }) {
           </div>
         )}
 
-        {model.has_plot && (
-          <Image
-            src={`/api/models/${model.id}/plot`}
-            alt={`${model.name} training curves`}
-            width={800}
-            height={320}
-            unoptimized
-            className="w-full h-auto rounded-lg border border-border bg-background"
-          />
-        )}
-
-        <div className="flex items-center justify-between pt-1">
+        <div className="flex items-center justify-between gap-2 pt-1">
           <span className="flex items-center gap-1.5 text-[11px] text-muted">
             <Clock className="w-3 h-3" />
-            {formatDate(model.created_at)}
+            {formatDate(model.createdAt)}
           </span>
-          <button
-            onClick={copyPath}
-            className="flex items-center gap-1.5 text-[11px] text-muted hover:text-foreground transition-colors"
-          >
-            {copied ? (
-              <CheckCircle weight="fill" className="w-3 h-3 text-success" />
-            ) : (
-              <Copy className="w-3 h-3" />
-            )}
-            {copied ? "Copied id" : "Copy id"}
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={copyPath}
+              className="btn btn-secondary btn-sm"
+            >
+              {copied ? (
+                <CheckCircle weight="fill" className="size-3.5 text-success" />
+              ) : (
+                <Copy className="size-3.5" />
+              )}
+              {copied ? "Copied" : "Copy ID"}
+            </button>
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onDelete(model);
+              }}
+              className="btn btn-secondary btn-sm hover:border-danger/40 hover:text-danger"
+              title={`Delete ${model.name}`}
+            >
+              <Trash className="size-3.5" />
+              Delete
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -193,9 +237,15 @@ export default function ModelsPage() {
   const [taskFilter, setTaskFilter] = useState("all");
   const [optimizerFilter, setOptimizerFilter] = useState("all");
   const [sortFilter, setSortFilter] = useState("newest");
+  const [showAllRuns, setShowAllRuns] = useState(false);
   const [hfModalOpen, setHfModalOpen] = useState(false);
   const [hfModelId, setHfModelId] = useState("");
   const [hfPulling, setHfPulling] = useState(false);
+  const [hfProgress, setHfProgress] = useState<{
+    percent: number;
+    downloaded: number;
+    total: number;
+  } | null>(null);
   const [hfError, setHfError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -214,35 +264,63 @@ export default function ModelsPage() {
     };
   }, []);
 
-  const tasks = useMemo(
-    () =>
-      Array.from(new Set(models.map((m) => m.task).filter(Boolean))).sort(),
+  const usable = useMemo(
+    () => models.filter((m) => m.hasModel !== false || Boolean(m.hfModelId)),
     [models]
   );
+
+  const tasks = useMemo(
+    () => Array.from(new Set(usable.map((m) => m.task).filter(Boolean))).sort(),
+    [usable]
+  );
   const optimizers = useMemo(
-    () =>
-      Array.from(new Set(models.map((m) => m.optimizer).filter(Boolean))).sort(),
-    [models]
+    () => Array.from(new Set(usable.map((m) => m.optimizer).filter(Boolean))).sort(),
+    [usable]
   );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const result = models.filter((m) => {
+    const result = usable.filter((m) => {
       if (taskFilter !== "all" && m.task !== taskFilter) return false;
       if (optimizerFilter !== "all" && m.optimizer !== optimizerFilter)
         return false;
       if (!q) return true;
-      return [m.name, m.id, m.target_column, m.optimizer, m.task]
+      return [m.name, m.id, m.targetColumn, m.optimizer, m.task]
         .filter(Boolean)
         .some((v) => v!.toLowerCase().includes(q));
     });
     result.sort((a, b) => {
-      const tA = new Date(a.created_at).getTime();
-      const tB = new Date(b.created_at).getTime();
+      const tA = new Date(a.createdAt).getTime();
+      const tB = new Date(b.createdAt).getTime();
       return sortFilter === "newest" ? tB - tA : tA - tB;
     });
     return result;
-  }, [models, search, taskFilter, optimizerFilter, sortFilter]);
+  }, [usable, search, taskFilter, optimizerFilter, sortFilter]);
+
+  const visible = useMemo(() => {
+    if (showAllRuns) return filtered;
+    const seen = new Set<string>();
+    return filtered.filter((model) => {
+      const key = (model.name || model.datasetId || model.id).toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [filtered, showAllRuns]);
+
+  async function handleDelete(model: TrainedModel) {
+    if (!window.confirm(`Delete "${model.name}" (${model.id})? This removes its saved files.`)) {
+      return;
+    }
+    try {
+      const { models: modelsApi } = await import("@/lib/api");
+      await modelsApi.delete(model.id);
+      setModels((prev) => prev.filter((m) => m.id !== model.id));
+      toast(`Deleted ${model.name}`, "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not delete this model", "error");
+    }
+  }
 
   const canReset = search || taskFilter !== "all" || optimizerFilter !== "all" || sortFilter !== "newest";
 
@@ -251,36 +329,48 @@ export default function ModelsPage() {
     if (!modelId || !modelId.includes("/")) return;
     setHfPulling(true);
     setHfError(null);
+    setHfProgress({ percent: 0, downloaded: 0, total: 0 });
     try {
       const { models: modelsApi } = await import("@/lib/api");
-      const data = await modelsApi.importHuggingFace(modelId);
-      const m = data.model;
-      const newModel: TrainedModel = {
-        id: `hf_${m.safe_name}`,
-        name: m.model_id,
-        task: m.pipeline_tag || "unknown",
-        model_class: m.library_name || "",
-        optimizer: "",
-        epochs: 0,
-        lr: 0,
-        target_column: "",
-        device: "",
-        created_at: new Date().toISOString(),
-        split: { total: 0, train: 0, val: 0, test: 0 },
-        test: {},
-        num_features: 0,
-        num_classes: 0,
-        size_mb: m.size_bytes ? m.size_bytes / (1024 * 1024) : null,
-        has_plot: false,
+      const started = (await modelsApi.importHuggingFace(modelId)) as {
+        job_id?: string;
       };
-      setModels((prev) => [newModel, ...prev]);
+      if (!started.job_id) throw new Error("Download did not start");
+
+      let status: {
+        status?: string;
+        percent?: number;
+        downloaded_bytes?: number;
+        total_bytes?: number;
+        error?: string;
+      } = {};
+      let attempts = 0;
+
+      do {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        status = (await modelsApi.huggingFaceJob(started.job_id)) as typeof status;
+        setHfProgress({
+          percent: status.percent ?? 0,
+          downloaded: status.downloaded_bytes ?? 0,
+          total: status.total_bytes ?? 0,
+        });
+        attempts += 1;
+      } while (status.status === "running" && attempts < 1200);
+
+      if (status.status !== "done") {
+        throw new Error(status.error || "Hugging Face download failed");
+      }
+
+      const refreshed = await modelsApi.list();
+      setModels(refreshed.models);
       setHfModelId("");
       setHfModalOpen(false);
-      toast(`Downloaded "${m.model_id}" from Hugging Face`, "success");
+      toast(`Downloaded "${modelId}" from Hugging Face`, "success");
     } catch (error: unknown) {
       setHfError(error instanceof Error ? error.message : "Pull failed");
     } finally {
       setHfPulling(false);
+      setHfProgress(null);
     }
   }
 
@@ -293,21 +383,34 @@ export default function ModelsPage() {
             Models trained by tam. Hub downloads are saved separately and are not yet runnable by tam.
           </p>
         </div>
-        <button 
+        <button
+          type="button"
           onClick={() => setHfModalOpen(true)}
-          className="flex items-center gap-2 px-3 py-1.5 bg-accent text-white rounded-lg text-sm font-medium hover:bg-accent/90 transition-colors shadow-sm"
+          className="btn btn-primary"
         >
-          <Download className="w-4 h-4" />
+          <Download className="size-4" />
           Download from Hugging Face
         </button>
       </header>
 
       <section className="rounded-lg border border-border bg-surface overflow-hidden">
-        <div className="px-4 py-3 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-sm font-medium">Trained Models</h2>
-          <span className="text-xs text-muted">
-            {filtered.length} of {models.length} model{models.length === 1 ? "" : "s"}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-muted">
+              {showAllRuns
+                ? `${filtered.length} of ${usable.length} runs`
+                : `${visible.length} datasets · ${filtered.length} runs`}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowAllRuns((value) => !value)}
+              aria-pressed={showAllRuns}
+              className={`btn btn-secondary btn-sm ${showAllRuns ? "btn-selected" : ""}`}
+            >
+              {showAllRuns ? "Latest per dataset" : "Show all runs"}
+            </button>
+          </div>
         </div>
 
         <div className="p-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -362,7 +465,7 @@ export default function ModelsPage() {
                   setOptimizerFilter("all");
                   setSortFilter("newest");
                 }}
-                className="text-xs text-muted hover:text-foreground transition-colors underline"
+                className="btn btn-secondary btn-sm"
               >
                 Clear filters
               </button>
@@ -375,28 +478,28 @@ export default function ModelsPage() {
             <Spinner className="w-4 h-4 text-accent animate-spin" />
             Loading models...
           </div>
-        ) : filtered.length === 0 ? (
+        ) : visible.length === 0 ? (
           <div className="p-8 text-center">
-            <Package className="w-10 h-10 text-muted mx-auto mb-3" />
+            <Package className="mx-auto mb-3 size-10 text-muted" />
             <p className="text-sm text-muted">
-              {models.length === 0
-                ? "No models yet."
-                : "No models match your filters."}
+              {usable.length === 0 ? "No trained models yet." : "No models match your filters."}
             </p>
-            {models.length === 0 && (
-              <Link
-                href="/training"
-                className="inline-flex items-center gap-1.5 mt-3 text-xs font-medium text-accent hover:underline"
-              >
-                <Play weight="fill" className="w-3.5 h-3.5" />
+            {usable.length === 0 && (
+              <Link href="/training" className="btn btn-secondary btn-sm mt-3">
+                <Play weight="fill" className="size-3.5" />
                 Start training
               </Link>
             )}
           </div>
         ) : (
-          <div className="p-4 flex flex-col gap-4">
-            {filtered.map((m, i) => (
-              <ModelCard key={m.id} model={m} index={i} />
+          <div className="grid gap-3 p-4 md:grid-cols-2">
+            {visible.map((model, index) => (
+              <ModelCard
+                key={model.id}
+                model={model}
+                index={index}
+                onDelete={handleDelete}
+              />
             ))}
           </div>
         )}
@@ -439,10 +542,12 @@ export default function ModelsPage() {
             <div className="px-4 py-3 border-b border-border flex items-center justify-between">
               <h2 className="text-sm font-medium">Download from Hugging Face</h2>
               <button
+                type="button"
                 onClick={() => setHfModalOpen(false)}
-                className="text-muted hover:text-foreground transition-colors p-1"
+                className="icon-btn"
+                aria-label="Close"
               >
-                <X className="w-4 h-4" />
+                <X className="size-4" />
               </button>
             </div>
             
@@ -461,18 +566,42 @@ export default function ModelsPage() {
                   <button
                     onClick={handleHfPull}
                     disabled={hfPulling || !hfModelId.trim() || !hfModelId.trim().includes("/")}
-                    className="px-3 py-1.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+                    className="btn btn-primary shrink-0"
                   >
                     {hfPulling ? (
                       <>
                         <Spinner className="w-3.5 h-3.5 animate-spin" />
-                        Downloading...
+                        {hfProgress && hfProgress.total > 0
+                          ? `${hfProgress.percent}%`
+                          : "Starting..."}
                       </>
                     ) : (
                       "Download snapshot"
                     )}
                   </button>
                 </div>
+                {hfPulling && hfProgress && (
+                  <div className="space-y-1">
+                    <div
+                      className="h-1.5 overflow-hidden rounded-full bg-surface-raised"
+                      role="progressbar"
+                      aria-valuenow={hfProgress.percent}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                    >
+                      <div
+                        className="h-full bg-accent transition-[width] duration-200"
+                        style={{ width: `${hfProgress.percent}%` }}
+                      />
+                    </div>
+                    <div className="flex justify-between text-[11px] text-muted font-mono">
+                      <span>{hfProgress.percent}%</span>
+                      <span>
+                        {formatBytes(hfProgress.downloaded)} / {formatBytes(hfProgress.total)}
+                      </span>
+                    </div>
+                  </div>
+                )}
                 {hfError && (
                   <p className="text-xs text-danger">{hfError}</p>
                 )}

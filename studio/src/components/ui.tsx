@@ -99,7 +99,7 @@ export function CopyButton({
     <button
       type="button"
       onClick={copy}
-      className={cn("btn btn-ghost btn-sm", className)}
+      className={cn("btn btn-secondary btn-sm", className)}
       aria-label={label || "Copy"}
     >
       {copied ? (

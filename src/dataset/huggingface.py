@@ -11,6 +11,7 @@ def download_dataset_file(
     destination: Path,
     file_path: str | None = None,
     revision: str | None = None,
+    tqdm_class=None,
 ) -> Path:
     """Download a supported file from a public Hub dataset repository.
 
@@ -55,5 +56,6 @@ def download_dataset_file(
             filename=selected,
             revision=revision,
             local_dir=destination,
+            tqdm_class=tqdm_class,
         )
     )

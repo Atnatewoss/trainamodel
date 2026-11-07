@@ -1,6 +1,9 @@
 """Dataset routes."""
 
 import json
+import threading
+import uuid
+from dataclasses import dataclass
 from pathlib import Path
 
 import structlog
@@ -45,6 +48,22 @@ class HuggingFaceImportRequest(BaseModel):
 class DatasetQueryRequest(BaseModel):
     sql: str
     limit: int = 100
+
+
+@dataclass
+class HFDatasetJob:
+    id: str
+    repo_id: str
+    status: str = "running"
+    percent: int = 0
+    downloaded_bytes: int = 0
+    total_bytes: int = 0
+    dataset: dict | None = None
+    error: str | None = None
+
+
+_hf_dataset_jobs: dict[str, HFDatasetJob] = {}
+_hf_dataset_jobs_lock = threading.Lock()
 
 
 @router.get("")
@@ -120,7 +139,7 @@ async def upload_dataset(file: UploadFile = File(...)) -> dict:
     file_path = dataset_dir / (file.filename or "dataset")
     file_path.write_bytes(content)
 
-    columns, num_rows = _parse_csv_columns(content) if ext == ".csv" else ([], None)
+    columns, num_rows = _inspect_dataset_file(file_path, content)
     _save_metadata(dataset_dir, name, dataset_id, file_path, content, columns, num_rows)
 
     log.info("dataset_upload_completed", dataset_id=dataset_id, rows=num_rows)
@@ -157,7 +176,7 @@ async def import_from_url(req: UrlImportRequest) -> dict:
         dataset_dir = Path.home() / ".tam" / "datasets" / dataset_id
         dataset_dir.mkdir(parents=True, exist_ok=True)
         content = file_path.read_bytes()
-        columns, num_rows = _parse_csv_columns(content) if filename.endswith(".csv") else ([], None)
+        columns, num_rows = _inspect_dataset_file(file_path, content)
         _save_metadata(dataset_dir, name, dataset_id, file_path, content, columns, num_rows)
 
         log.info("dataset_url_import_completed", dataset_id=dataset_id, rows=num_rows)
@@ -222,41 +241,158 @@ async def import_from_kaggle(req: KaggleImportRequest) -> dict:
         raise HTTPException(status_code=500, detail=str(e))
 
 
+def _import_huggingface_dataset(
+    repo_id: str,
+    requested_file_path: str | None,
+    revision: str | None,
+    tqdm_class=None,
+) -> dict:
+    dataset_id = "hf_" + "_".join(
+        part for part in repo_id.replace("/", "_").replace("-", "_").split("_") if part
+    )
+    dataset_dir = Path.home() / ".tam" / "datasets" / dataset_id
+    file_path = download_dataset_file(
+        repo_id,
+        destination=dataset_dir,
+        file_path=requested_file_path,
+        revision=revision,
+        tqdm_class=tqdm_class,
+    )
+    content = file_path.read_bytes()
+    columns, num_rows = _inspect_dataset_file(file_path, content)
+    name = f"Hugging Face: {repo_id}"
+    _save_metadata(dataset_dir, name, dataset_id, file_path, content, columns, num_rows)
+    log.info("dataset_huggingface_import_completed", repo_id=repo_id, dataset_id=dataset_id)
+    return {
+        "name": name,
+        "id": dataset_id,
+        "path": str(file_path),
+        "filename": file_path.name,
+        "columns": columns,
+        "num_rows": num_rows,
+        "size_bytes": len(content),
+    }
+
+
+def _job_tqdm(job: HFDatasetJob):
+    from tqdm.auto import tqdm as base_tqdm
+
+    class JobTqdm(base_tqdm):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            if self.total:
+                job.total_bytes = int(self.total)
+
+        def update(self, n=1):
+            result = super().update(n)
+            job.downloaded_bytes = int(self.n)
+            if job.total_bytes:
+                job.percent = min(99, int(self.n / job.total_bytes * 100))
+            return result
+
+    return JobTqdm
+
+
+def _run_huggingface_job(job_id: str, req: HuggingFaceImportRequest) -> None:
+    job = _hf_dataset_jobs.get(job_id)
+    if not job:
+        return
+    try:
+        job.dataset = _import_huggingface_dataset(
+            job.repo_id,
+            req.file_path,
+            req.revision,
+            tqdm_class=_job_tqdm(job),
+        )
+        job.status = "done"
+        job.percent = 100
+        if job.dataset.get("size_bytes"):
+            job.downloaded_bytes = int(job.dataset["size_bytes"])
+            job.total_bytes = max(job.total_bytes, job.downloaded_bytes)
+    except Exception as exc:
+        job.status = "error"
+        job.error = str(exc)
+        log.exception("dataset_huggingface_import_failed", repo_id=job.repo_id, error=str(exc))
+
+
+def _job_payload(job: HFDatasetJob) -> dict:
+    return {
+        "id": job.id,
+        "repo_id": job.repo_id,
+        "status": job.status,
+        "percent": job.percent,
+        "downloaded_bytes": job.downloaded_bytes,
+        "total_bytes": job.total_bytes,
+        "dataset": job.dataset,
+        "error": job.error,
+    }
+
+
+@router.get("/huggingface/jobs/{job_id}")
+def get_huggingface_job(job_id: str) -> dict:
+    with _hf_dataset_jobs_lock:
+        job = _hf_dataset_jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Hugging Face import job not found")
+    return _job_payload(job)
+
+
+@router.post("/huggingface/jobs", status_code=202)
+def start_huggingface_job(req: HuggingFaceImportRequest) -> dict:
+    repo_id = req.repo_id.strip()
+    if repo_id.count("/") != 1:
+        raise HTTPException(
+            status_code=400,
+            detail="Hugging Face dataset ID must use the form owner/dataset",
+        )
+    job_id = str(uuid.uuid4())
+    with _hf_dataset_jobs_lock:
+        _hf_dataset_jobs[job_id] = HFDatasetJob(id=job_id, repo_id=repo_id)
+    threading.Thread(
+        target=_run_huggingface_job,
+        args=(job_id, req),
+        daemon=True,
+        name=f"hf-dataset-{job_id[:8]}",
+    ).start()
+    return {"job_id": job_id, "status": "running"}
+
+
 @router.post("/huggingface")
 async def import_from_huggingface(req: HuggingFaceImportRequest) -> dict:
     """Import one public tabular file from a Hugging Face dataset repository."""
     repo_id = req.repo_id.strip()
     log.info("dataset_huggingface_import_started", repo_id=repo_id)
     try:
-        dataset_id = "hf_" + "_".join(
-            part for part in repo_id.replace("/", "_").replace("-", "_").split("_") if part
-        )
-        dataset_dir = Path.home() / ".tam" / "datasets" / dataset_id
-        file_path = download_dataset_file(
-            repo_id,
-            destination=dataset_dir,
-            file_path=req.file_path,
-            revision=req.revision,
-        )
-        content = file_path.read_bytes()
-        columns, num_rows = _parse_csv_columns(content) if file_path.suffix.lower() == ".csv" else ([], None)
-        name = f"Hugging Face: {repo_id}"
-        _save_metadata(dataset_dir, name, dataset_id, file_path, content, columns, num_rows)
-        log.info("dataset_huggingface_import_completed", repo_id=repo_id, dataset_id=dataset_id)
-        return {
-            "dataset": {
-                "name": name,
-                "id": dataset_id,
-                "path": str(file_path),
-                "filename": file_path.name,
-                "columns": columns,
-                "num_rows": num_rows,
-                "size_bytes": len(content),
-            }
-        }
+        return {"dataset": _import_huggingface_dataset(repo_id, req.file_path, req.revision)}
     except Exception as exc:
         log.exception("dataset_huggingface_import_failed", repo_id=repo_id, error=str(exc))
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _inspect_dataset_file(file_path: Path, buffer: bytes) -> tuple[list[str], int | None]:
+    """Read columns and row count from a tabular file when the format allows it."""
+    suffix = file_path.suffix.lower()
+    if suffix in {".csv", ".tsv", ".json", ".jsonl", ".parquet", ".xlsx"}:
+        try:
+            import pandas as pd
+
+            if suffix == ".csv":
+                frame = pd.read_csv(file_path)
+            elif suffix == ".tsv":
+                frame = pd.read_csv(file_path, sep="\t")
+            elif suffix == ".json":
+                frame = pd.read_json(file_path)
+            elif suffix == ".jsonl":
+                frame = pd.read_json(file_path, lines=True)
+            elif suffix == ".parquet":
+                frame = pd.read_parquet(file_path)
+            else:
+                frame = pd.read_excel(file_path)
+            return [str(column) for column in frame.columns], int(len(frame))
+        except Exception:
+            if suffix == ".csv":
+                return _parse_csv_columns(buffer)
+    return [], None
 
 
 def _parse_csv_columns(buffer: bytes) -> tuple[list[str], int | None]:
