@@ -209,35 +209,51 @@ console.log(result); // predicted "${target}"`,
     },
   ];
 
+  const [activeLang, setActiveLang] = useState(snippets[0].lang);
+  const active = snippets.find((s) => s.lang === activeLang) ?? snippets[0];
+  const ActiveIcon = active.icon;
+
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted">
         Client snippets generated for this model. Replace the placeholder input
         values with your real feature columns before calling predict.
       </p>
-      {snippets.map((s) => {
-        const Icon = s.icon;
-        return (
-          <div
-            key={s.lang}
-            className="rounded-lg border border-border bg-surface overflow-hidden"
-          >
-            <div className="flex items-center justify-between px-4 py-2.5 border-b border-border">
-              <div className="flex items-center gap-2">
-                <Icon className="w-4 h-4 text-accent" />
-                <span className="text-sm font-medium">{s.lang}</span>
-                <span className="text-xs font-mono text-muted bg-surface-raised px-1.5 py-0.5 rounded">
-                  {s.file}
-                </span>
-              </div>
-              <CopyButton text={s.code} />
-            </div>
-            <pre className="font-mono text-xs text-muted bg-surface-raised p-4 overflow-x-auto">
-              {s.code}
-            </pre>
+      <div className="flex flex-wrap gap-1.5 border-b border-border pb-2">
+        {snippets.map((s) => {
+          const Icon = s.icon;
+          return (
+            <button
+              key={s.lang}
+              type="button"
+              onClick={() => setActiveLang(s.lang)}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm transition-colors ${
+                activeLang === s.lang
+                  ? "bg-accent/10 text-accent"
+                  : "text-muted hover:text-foreground hover:bg-surface-raised"
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {s.lang}
+            </button>
+          );
+        })}
+      </div>
+      <div className="rounded-lg border border-border bg-surface overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-border">
+          <div className="flex items-center gap-2">
+            <ActiveIcon className="w-4 h-4 text-accent" />
+            <span className="text-sm font-medium">{active.lang}</span>
+            <span className="text-xs font-mono text-muted bg-surface-raised px-1.5 py-0.5 rounded">
+              {active.file}
+            </span>
           </div>
-        );
-      })}
+          <CopyButton text={active.code} />
+        </div>
+        <pre className="font-mono text-xs text-muted bg-surface-raised p-4 overflow-x-auto">
+          {active.code}
+        </pre>
+      </div>
       <div className="rounded-lg border border-border bg-surface p-4 space-y-2">
         <p className="text-sm font-medium">Model artifacts</p>
         <div className="space-y-1 font-mono text-xs text-muted">
