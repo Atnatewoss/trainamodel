@@ -315,7 +315,7 @@ export default function DatasetsPage() {
   const canReset = search || typeFilter !== "all" || taskFilter !== "all" || sortFilter !== "newest";
 
   return (
-    <div className="p-4 lg:p-5 max-w-6xl space-y-5">
+    <div className="page space-y-5">
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-lg font-semibold tracking-tight">Datasets</h1>

@@ -313,7 +313,7 @@ export default function ModelsPage() {
   const canReset = search || taskFilter !== "all" || optimizerFilter !== "all" || sortFilter !== "newest";
 
   return (
-    <div className="p-4 lg:p-5 max-w-6xl space-y-5">
+    <div className="page space-y-5">
       <header>
         <h1 className="text-lg font-semibold tracking-tight">Models</h1>
         <p className="text-muted text-sm mt-1">

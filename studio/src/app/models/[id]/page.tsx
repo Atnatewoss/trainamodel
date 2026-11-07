@@ -304,7 +304,7 @@ export default function ModelDetailPage() {
   }, [id]);
 
   return (
-    <div className="p-4 lg:p-5 max-w-5xl space-y-5">
+    <div className="page space-y-5">
       <Link
         href="/models"
         className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-foreground transition-colors"
