@@ -25,26 +25,35 @@ type Tab = "info" | "integrations";
 
 interface ModelDetail {
   id: string;
-  dataset_name: string;
-  task_type: string;
-  model_class: string;
+  datasetName: string;
+  task: string;
+  modelClass: string;
   optimizer: string;
-  optimizer_kwargs: Record<string, unknown>;
+  optimizerKwargs: Record<string, unknown>;
   epochs: number;
-  batch_size: number;
+  batchSize: number;
   lr: number;
-  target_column: string;
+  targetColumn: string;
   device: string;
-  created_at: string;
-  num_features: number;
-  num_classes: number;
-  label_map: Record<string, number> | null;
+  createdAt: string;
+  numFeatures: number;
+  numClasses: number;
+  labelMap: Record<string, number> | null;
   split: Record<string, number>;
   history: Record<string, number[]>;
   test: Record<string, number | null>;
-  model_path: string;
-  size_mb: number | null;
-  has_plot: boolean;
+  modelPath: string;
+  sizeMb: number | null;
+  numParams: number | null;
+  hasPlot: boolean;
+}
+
+function formatParams(value?: number | null) {
+  if (!value) return "—";
+  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)}B`;
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
+  return value.toLocaleString();
 }
 
 function CopyButton({ text }: { text: string }) {
@@ -55,10 +64,7 @@ function CopyButton({ text }: { text: string }) {
     setTimeout(() => setCopied(false), 1500);
   }
   return (
-    <button
-      onClick={copy}
-      className="flex items-center gap-1.5 text-[11px] text-muted hover:text-foreground transition-colors"
-    >
+    <button type="button" onClick={copy} className="btn btn-secondary btn-sm">
       {copied ? (
         <CheckCircle weight="fill" className="w-3.5 h-3.5 text-success" />
       ) : (
@@ -71,30 +77,31 @@ function CopyButton({ text }: { text: string }) {
 
 function InfoTab({ model }: { model: ModelDetail }) {
   const fields = [
-    { label: "Task", value: model.task_type },
-    { label: "Model class", value: model.model_class },
-    { label: "Target column", value: model.target_column },
+    { label: "Task", value: model.task },
+    { label: "Model class", value: model.modelClass },
+    { label: "Target column", value: model.targetColumn },
     { label: "Device", value: model.device },
     { label: "Epochs", value: model.epochs },
-    { label: "Batch size", value: model.batch_size },
+    { label: "Batch size", value: model.batchSize },
     { label: "Learning rate", value: model.lr },
     { label: "Optimizer", value: model.optimizer },
     {
       label: "Optimizer kwargs",
-      value: JSON.stringify(model.optimizer_kwargs || {}),
+      value: JSON.stringify(model.optimizerKwargs || {}),
       mono: true,
     },
-    { label: "Features", value: model.num_features },
-    { label: "Classes", value: model.num_classes },
+    { label: "Features", value: model.numFeatures },
+    { label: "Classes", value: model.numClasses },
     {
       label: "Size",
-      value: model.size_mb ? `${model.size_mb.toFixed(2)} MB` : "—",
+      value: model.sizeMb ? `${model.sizeMb.toFixed(2)} MB` : "—",
     },
+    { label: "Parameters", value: formatParams(model.numParams) },
   ];
 
   return (
     <div className="space-y-4">
-      {model.has_plot && (
+      {model.hasPlot && (
         <Image
           src={`/api/models/${model.id}/plot`}
           alt="Training curves"
@@ -136,11 +143,11 @@ function InfoTab({ model }: { model: ModelDetail }) {
         </section>
       )}
 
-      {model.label_map && (
+      {model.labelMap && (
         <section className="rounded-lg border border-border bg-surface p-4">
           <p className="text-sm font-medium mb-3">Label map</p>
           <div className="flex flex-wrap gap-1.5">
-            {Object.entries(model.label_map).map(([label, idx]) => (
+            {Object.entries(model.labelMap).map(([label, idx]) => (
               <span
                 key={label}
                 className="text-xs font-mono text-muted bg-surface-raised px-2 py-1 rounded"
@@ -156,8 +163,8 @@ function InfoTab({ model }: { model: ModelDetail }) {
 }
 
 function IntegrationsTab({ model }: { model: ModelDetail }) {
-  const modelPath = model.model_path || `~/.tam/models/${model.id}`;
-  const target = model.target_column || "<target_column>";
+  const modelPath = model.modelPath || `~/.tam/models/${model.id}`;
+  const target = model.targetColumn || "<target_column>";
 
   const snippets = [
     {
@@ -236,7 +243,7 @@ console.log(result); // predicted "${target}"`,
         <div className="space-y-1 font-mono text-xs text-muted">
           <p>{modelPath}/model.pt</p>
           <p>{modelPath}/metadata.json</p>
-          {model.has_plot && <p>{modelPath}/training_curves.png</p>}
+          {model.hasPlot && <p>{modelPath}/training_curves.png</p>}
         </div>
       </div>
     </div>
@@ -320,7 +327,7 @@ export default function ModelDetailPage() {
           <header className="flex items-start justify-between gap-3">
             <div>
               <h1 className="text-lg font-semibold tracking-tight capitalize">
-                {model.dataset_name}
+                {model.datasetName}
               </h1>
               <p className="text-sm text-muted font-mono mt-0.5">{model.id}</p>
             </div>
@@ -328,7 +335,7 @@ export default function ModelDetailPage() {
               <div className="flex flex-wrap justify-end gap-1.5">
                 <span className="flex items-center gap-1 text-xs text-accent bg-accent/10 px-2.5 py-1 rounded-full">
                   <Tag className="w-3 h-3" />
-                  {formatTask(model.task_type)}
+                  {formatTask(model.task)}
                 </span>
                 <span className="text-xs text-muted bg-surface-raised px-2.5 py-1 rounded-full font-mono">
                   {model.optimizer}
@@ -376,11 +383,11 @@ export default function ModelDetailPage() {
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
             <span className="flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5" />
-              {formatDate(model.created_at)}
+              {formatDate(model.createdAt)}
             </span>
             <span className="flex items-center gap-1.5">
               <Hash className="w-3.5 h-3.5" />
-              target: {model.target_column || "—"}
+              target: {model.targetColumn || "—"}
             </span>
             {model.split?.total ? (
               <span className="flex items-center gap-1.5">

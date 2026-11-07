@@ -47,7 +47,11 @@ export interface ModelSummary {
   numFeatures: number;
   numClasses: number;
   sizeMb: number | null;
+  numParams?: number | null;
   hasPlot: boolean;
+  hasModel?: boolean;
+  datasetId?: string;
+  hfModelId?: string | null;
 }
 
 export interface ModelDetail extends ModelSummary {

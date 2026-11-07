@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import Image from "next/image";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Cpu,
@@ -16,6 +15,7 @@ import {
   Plus,
 } from "@phosphor-icons/react";
 import { useToast } from "@/components/toast/provider";
+import { CopyButton, PlotImage } from "@/components/ui";
 
 type Device = "auto" | "cpu" | "cuda" | "mps";
 
@@ -54,6 +54,16 @@ const taskTypes = [
 
 const optimizers = ["adam", "adamw", "sgd", "rmsprop", "adagrad", "adamax"];
 
+const MAX_HOLDOUT = 0.9;
+
+function clampFraction(value: number, max = MAX_HOLDOUT) {
+  return Math.min(Math.max(value, 0), max);
+}
+
+function percent(value: number) {
+  return `${Math.round(value * 100)}%`;
+}
+
 export default function TrainingPage() {
   const { toast } = useToast();
   const [device, setDevice] = useState<Device>("auto");
@@ -73,36 +83,53 @@ export default function TrainingPage() {
   const [training, setTraining] = useState(false);
   const [logs, setLogs] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const logRef = useRef<HTMLPreElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    import("@/lib/api").then(({ datasets }) =>
-      datasets.list().then((data: unknown) => {
-        const result = data as { datasets?: DatasetInfo[] };
-        if (cancelled) return;
-        setLoaded(result.datasets || []);
-        setSelected((prev) =>
-          prev ? prev : result.datasets?.[0] || null
-        );
-      })
-    ).catch(() => {});
+    import("@/lib/api")
+      .then(({ datasets }) =>
+        datasets.list().then((data: unknown) => {
+          const result = data as { datasets?: DatasetInfo[] };
+          if (cancelled) return;
+          setLoaded(result.datasets || []);
+          setSelected((prev) => prev ?? result.datasets?.[0] ?? null);
+        })
+      )
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const allDatasets = useMemo(
-    () => loaded,
-    [loaded]
-  );
+  useEffect(() => {
+    const element = logRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [logs]);
 
   const split = useMemo(() => {
     const total = selected?.num_rows ?? 0;
-    const nTest = Math.round(total * testSplit);
-    const nVal = Math.round(total * valSplit);
-    const nTrain = Math.max(0, total - nTest - nVal);
-    return { total, nTrain, nVal, nTest };
+    const nVal = Math.floor(total * valSplit);
+    const nTest = Math.floor(total * testSplit);
+    const nTrain = Math.max(0, total - nVal - nTest);
+    return {
+      total,
+      nTrain,
+      nVal,
+      nTest,
+      trainShare: total ? nTrain / total : 0,
+      valShare: total ? nVal / total : 0,
+      testShare: total ? nTest / total : 0,
+    };
   }, [selected, testSplit, valSplit]);
+
+  function updateValSplit(value: number) {
+    setValSplit(clampFraction(Math.round(value * 100) / 100, MAX_HOLDOUT - testSplit));
+  }
+
+  function updateTestSplit(value: number) {
+    setTestSplit(clampFraction(Math.round(value * 100) / 100, MAX_HOLDOUT - valSplit));
+  }
 
   function optimizerKwargs() {
     if (optimizer === "sgd" || optimizer === "rmsprop") {
@@ -122,18 +149,12 @@ export default function TrainingPage() {
 
     const run: Run = {
       name: selected.name,
-      task: task,
-      device: device,
+      task,
+      device,
       optimizer,
       status: "running",
     };
     setRuns((prev) => [run, ...prev]);
-
-    let accumulated = "";
-    const setAccumulated = (v: string) => {
-      accumulated = v;
-      setLogs(v);
-    };
 
     try {
       const { training } = await import("@/lib/api");
@@ -151,7 +172,7 @@ export default function TrainingPage() {
         device,
       });
 
-      setAccumulated(data.logs || accumulated);
+      setLogs(data.logs || "Training finished, but the server returned no log output.");
       const modelId = (data.summary?.model_path || "").split("/").pop() || "";
       setRuns((prev) =>
         prev.map((r) =>
@@ -170,6 +191,7 @@ export default function TrainingPage() {
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Training failed";
       setError(msg);
+      setLogs("");
       setRuns((prev) =>
         prev.map((r) =>
           r.name === run.name && r.status === "running"
@@ -195,17 +217,14 @@ export default function TrainingPage() {
         <div className="lg:col-span-2 space-y-4">
           <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
             <h2 className="text-sm font-medium">Dataset</h2>
-            {allDatasets.length === 0 ? (
-              <div className="flex items-center justify-between p-3 rounded-lg bg-surface-raised">
+            {loaded.length === 0 ? (
+              <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-raised p-3">
                 <div className="flex items-center gap-2 text-xs text-muted">
-                  <Database className="w-3.5 h-3.5" />
+                  <Database className="size-3.5" />
                   <span>No datasets loaded yet.</span>
                 </div>
-                <Link
-                  href="/datasets"
-                  className="flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
-                >
-                  <Plus className="w-3.5 h-3.5" />
+                <Link href="/datasets" className="btn btn-secondary btn-sm">
+                  <Plus className="size-3.5" />
                   Load dataset
                 </Link>
               </div>
@@ -214,12 +233,12 @@ export default function TrainingPage() {
                 <select
                   value={selected?.id ?? ""}
                   onChange={(e) => {
-                    const ds = allDatasets.find((d) => d.id === e.target.value);
-                    setSelected(ds ?? null);
+                    const dataset = loaded.find((d) => d.id === e.target.value);
+                    setSelected(dataset ?? null);
                   }}
                   className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors"
                 >
-                  {allDatasets.map((d) => (
+                  {loaded.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name} — {d.num_rows?.toLocaleString() ?? "?"} rows
                     </option>
@@ -227,49 +246,128 @@ export default function TrainingPage() {
                 </select>
 
                 {selected && (
-                  <div className="p-4 rounded-lg bg-surface-raised space-y-3">
+                  <div className="space-y-4 rounded-lg bg-surface-raised p-4">
                     <div className="flex flex-wrap gap-2 text-xs">
                       <span className="flex items-center gap-1.5 text-muted">
-                        <Table className="w-3.5 h-3.5" />
+                        <Table className="size-3.5" />
                         {split.total.toLocaleString()} rows total
                       </span>
-                      {(selected.columns || []).slice(0, 6).map((c) => (
+                      {(selected.columns || []).slice(0, 6).map((column) => (
                         <span
-                          key={c}
-                          className="font-mono text-muted bg-surface px-1.5 py-0.5 rounded"
+                          key={column}
+                          className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-muted"
                         >
-                          {c}
+                          {column}
                         </span>
                       ))}
                     </div>
 
                     <div>
-                      <p className="text-xs text-muted mb-1.5">Train / Val / Test split</p>
-                      <div className="flex h-7 rounded-lg overflow-hidden text-[11px] font-medium text-white">
+                      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                        <p className="text-xs text-muted">Train / Val / Test split</p>
+                        <p className="font-mono text-[11px] text-muted" aria-live="polite">
+                          {percent(split.trainShare)} / {percent(split.valShare)} /{" "}
+                          {percent(split.testShare)}
+                        </p>
+                      </div>
+                      <div
+                        className="flex h-7 overflow-hidden rounded-lg border border-border text-[11px] font-medium text-white"
+                        role="img"
+                        aria-label={`Split: ${split.nTrain} train, ${split.nVal} validation, ${split.nTest} test rows`}
+                      >
                         <div
-                          className="bg-accent flex items-center justify-center"
-                          style={{ width: `${split.total ? (split.nTrain / split.total) * 100 : 0}%` }}
+                          className="flex items-center justify-center bg-accent transition-[width] duration-200 ease-out"
+                          style={{ width: `${split.trainShare * 100}%` }}
+                          title={`Train · ${split.nTrain.toLocaleString()} rows`}
                         >
-                          {split.nTrain}
+                          {split.trainShare >= 0.12 ? split.nTrain.toLocaleString() : ""}
                         </div>
                         <div
-                          className="bg-warning flex items-center justify-center"
-                          style={{ width: `${split.total ? (split.nVal / split.total) * 100 : 0}%` }}
+                          className="flex items-center justify-center bg-warning transition-[width] duration-200 ease-out"
+                          style={{ width: `${split.valShare * 100}%` }}
+                          title={`Validation · ${split.nVal.toLocaleString()} rows`}
                         >
-                          {split.nVal}
+                          {split.valShare >= 0.12 ? split.nVal.toLocaleString() : ""}
                         </div>
                         <div
-                          className="bg-muted flex items-center justify-center"
-                          style={{ width: `${split.total ? (split.nTest / split.total) * 100 : 0}%` }}
+                          className="flex items-center justify-center bg-muted transition-[width] duration-200 ease-out"
+                          style={{ width: `${split.testShare * 100}%` }}
+                          title={`Test · ${split.nTest.toLocaleString()} rows`}
                         >
-                          {split.nTest}
+                          {split.testShare >= 0.12 ? split.nTest.toLocaleString() : ""}
                         </div>
                       </div>
-                      <div className="flex justify-between text-[11px] text-muted mt-1">
-                        <span>train · {(split.total ? split.nTrain / split.total : 0).toLocaleString(undefined, { style: "percent", maximumFractionDigits: 0 })}</span>
-                        <span>val · {(split.total ? split.nVal / split.total : 0).toLocaleString(undefined, { style: "percent", maximumFractionDigits: 0 })}</span>
-                        <span>test · {(split.total ? split.nTest / split.total : 0).toLocaleString(undefined, { style: "percent", maximumFractionDigits: 0 })}</span>
+                      <div className="mt-1 flex justify-between text-[11px] text-muted">
+                        <span>train · {percent(split.trainShare)}</span>
+                        <span>val · {percent(split.valShare)}</span>
+                        <span>test · {percent(split.testShare)}</span>
                       </div>
+                    </div>
+
+                    {split.total === 0 && (
+                      <p className="text-xs text-warning">
+                        Row count is unavailable for this dataset, so the split preview cannot
+                        be computed.
+                      </p>
+                    )}
+
+                    <div className="space-y-3 border-t border-border pt-3">
+                      <p className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                        Hold-out sets
+                      </p>
+                      {[
+                        {
+                          label: "Validation split",
+                          value: valSplit,
+                          rows: split.nVal,
+                          max: Math.max(0, MAX_HOLDOUT - testSplit),
+                          onChange: updateValSplit,
+                          hint: "Used to monitor each epoch.",
+                        },
+                        {
+                          label: "Test split",
+                          value: testSplit,
+                          rows: split.nTest,
+                          max: Math.max(0, MAX_HOLDOUT - valSplit),
+                          onChange: updateTestSplit,
+                          hint: "Held back until the final score.",
+                        },
+                      ].map((field) => (
+                        <div key={field.label} className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-3 text-xs">
+                            <label className="text-muted" htmlFor={`split-${field.label}`}>
+                              {field.label}
+                            </label>
+                            <span className="font-mono text-foreground">
+                              {percent(field.value)} · {field.rows.toLocaleString()} rows
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <input
+                              id={`split-${field.label}`}
+                              type="range"
+                              min={0}
+                              max={field.max}
+                              step={0.01}
+                              value={field.value}
+                              onChange={(e) => field.onChange(Number(e.target.value))}
+                              className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-border accent-accent"
+                              aria-label={field.label}
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              max={field.max}
+                              step={0.05}
+                              value={field.value}
+                              onChange={(e) => field.onChange(Number(e.target.value))}
+                              className="w-20 rounded-lg border border-border bg-background px-2 py-1.5 font-mono text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-accent/40"
+                              aria-label={`${field.label} fraction`}
+                            />
+                          </div>
+                          <p className="text-[11px] text-muted">{field.hint}</p>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -280,27 +378,30 @@ export default function TrainingPage() {
           <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
             <h2 className="text-sm font-medium">Task Type</h2>
             <p className="text-xs text-muted">
-              Labelled image datasets are detected automatically. Audio and text training are not available yet.
+              Labelled image datasets are detected automatically. Audio and text training are
+              not available yet.
             </p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {taskTypes.map((t) => (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {taskTypes.map((type) => (
                 <button
-                  key={t.id}
-                  onClick={() => setTask(t.id)}
-                  className={`p-3 rounded-lg border text-left transition-colors ${
-                    task === t.id
+                  key={type.id}
+                  type="button"
+                  onClick={() => setTask(type.id)}
+                  aria-pressed={task === type.id}
+                  className={`rounded-lg border p-3 text-left transition-colors ${
+                    task === type.id
                       ? "border-accent bg-accent/5"
-                      : "border-border hover:border-border/80"
+                      : "border-border bg-surface hover:bg-surface-raised"
                   }`}
                 >
                   <p
                     className={`text-sm font-medium ${
-                      task === t.id ? "text-accent" : "text-foreground"
+                      task === type.id ? "text-accent" : "text-foreground"
                     }`}
                   >
-                    {t.label}
+                    {type.label}
                   </p>
-                  <p className="text-xs text-muted mt-0.5">{t.desc}</p>
+                  <p className="mt-0.5 text-xs text-muted">{type.desc}</p>
                 </button>
               ))}
             </div>
@@ -308,71 +409,53 @@ export default function TrainingPage() {
 
           <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
             <h2 className="text-sm font-medium">Compute</h2>
-            <div className="flex gap-2">
-              {([
+            <div className="flex flex-wrap gap-2">
+              {[
                 { id: "auto" as const, label: "Auto", icon: Lightning },
                 { id: "cpu" as const, label: "CPU", icon: Cpu },
                 { id: "cuda" as const, label: "CUDA", icon: Cpu },
                 { id: "mps" as const, label: "MPS", icon: Cpu },
-              ]).map((d) => {
-                const Icon = d.icon;
+              ].map((option) => {
+                const Icon = option.icon;
                 return (
                   <button
-                    key={d.id}
-                    onClick={() => setDevice(d.id)}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-colors ${
-                      device === d.id
-                        ? "border-accent bg-accent/5 text-accent"
-                        : "border-border text-muted hover:text-foreground"
-                    }`}
+                    key={option.id}
+                    type="button"
+                    onClick={() => setDevice(option.id)}
+                    aria-pressed={device === option.id}
+                    className={`btn btn-secondary ${device === option.id ? "btn-selected" : ""}`}
                   >
-                    <Icon className="w-4 h-4" />
-                    {d.label}
+                    <Icon className="size-4" />
+                    {option.label}
                   </button>
                 );
               })}
             </div>
             <p className="text-xs text-muted">
-              Training runs on this machine. Auto selects CUDA or MPS when the local runtime exposes one.
+              Training runs on this machine. Auto selects CUDA or MPS when the local runtime
+              exposes one.
             </p>
           </section>
 
           <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
             <div className="flex items-center gap-2">
-              <Gear className="w-4 h-4 text-muted" />
+              <Gear className="size-4 text-muted" />
               <h2 className="text-sm font-medium">Hyperparameters</h2>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
               {[
                 { label: "Epochs", value: epochs, set: setEpochs, step: 1 },
                 { label: "Batch Size", value: batchSize, set: setBatchSize, step: 1 },
                 { label: "Learning Rate", value: lr, set: setLr, step: "0.0001" },
-              ].map((f) => (
-                <div key={f.label} className="space-y-1.5">
-                  <label className="text-xs text-muted">{f.label}</label>
+              ].map((field) => (
+                <div key={field.label} className="space-y-1.5">
+                  <label className="text-xs text-muted">{field.label}</label>
                   <input
                     type="number"
-                    step={f.step}
-                    value={f.value}
-                    onChange={(e) => f.set(+e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent/40"
-                  />
-                </div>
-              ))}
-              {[
-                { label: "Val Split", value: valSplit, set: setValSplit, step: 0.05 },
-                { label: "Test Split", value: testSplit, set: setTestSplit, step: 0.05 },
-              ].map((f) => (
-                <div key={f.label} className="space-y-1.5">
-                  <label className="text-xs text-muted">{f.label}</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={1}
-                    step={f.step}
-                    value={f.value}
-                    onChange={(e) => f.set(+e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent/40"
+                    step={field.step}
+                    value={field.value}
+                    onChange={(e) => field.set(+e.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent/40"
                   />
                 </div>
               ))}
@@ -381,21 +464,21 @@ export default function TrainingPage() {
 
           <section className="rounded-lg border border-border bg-surface p-4 space-y-4">
             <div className="flex items-center gap-2">
-              <Gear className="w-4 h-4 text-muted" />
+              <Gear className="size-4 text-muted" />
               <h2 className="text-sm font-medium">Optimizer</h2>
             </div>
             <div className="flex flex-wrap gap-2">
-              {optimizers.map((o) => (
+              {optimizers.map((option) => (
                 <button
-                  key={o}
-                  onClick={() => setOptimizer(o)}
-                  className={`px-4 py-2 rounded-lg border text-sm font-mono font-medium transition-colors ${
-                    optimizer === o
-                      ? "border-accent bg-accent/5 text-accent"
-                      : "border-border text-muted hover:text-foreground"
+                  key={option}
+                  type="button"
+                  onClick={() => setOptimizer(option)}
+                  aria-pressed={optimizer === option}
+                  className={`btn btn-secondary font-mono ${
+                    optimizer === option ? "btn-selected" : ""
                   }`}
                 >
-                  {o}
+                  {option}
                 </button>
               ))}
             </div>
@@ -409,7 +492,7 @@ export default function TrainingPage() {
                   min={0}
                   value={momentum}
                   onChange={(e) => setMomentum(+e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent/40"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent/40"
                 />
               </div>
             )}
@@ -423,31 +506,28 @@ export default function TrainingPage() {
                   min={0}
                   value={weightDecay}
                   onChange={(e) => setWeightDecay(+e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent/40"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent/40"
                 />
               </div>
             )}
           </section>
 
           <button
+            type="button"
             onClick={startTraining}
             disabled={!selected || training}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-              !selected || training
-                ? "bg-accent/40 text-white cursor-not-allowed"
-                : "bg-accent text-white hover:bg-accent-hover"
-            }`}
+            className="btn btn-primary btn-lg"
           >
             {training ? (
-              <Spinner className="w-4 h-4 animate-spin" />
+              <Spinner className="size-4 animate-spin" />
             ) : (
-              <Play weight="fill" className="w-4 h-4" />
+              <Play weight="fill" className="size-4" />
             )}
             {training ? "Training..." : "Start Training"}
           </button>
 
           {error && (
-            <p className="text-sm text-danger bg-danger/10 px-3 py-2 rounded-lg">{error}</p>
+            <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>
           )}
         </div>
 
@@ -455,32 +535,37 @@ export default function TrainingPage() {
           <section className="rounded-lg border border-border bg-surface p-4 space-y-3">
             <h2 className="text-sm font-medium">Training Runs</h2>
             {runs.length === 0 ? (
-              <p className="text-xs text-muted p-3 bg-surface-raised rounded-lg">
+              <p className="rounded-lg bg-surface-raised p-3 text-xs text-muted">
                 No runs yet. Configure and start a training run.
               </p>
             ) : (
               <div className="space-y-2">
-                {runs.map((run, i) => (
-                  <div key={i} className="flex items-start gap-3 p-3 rounded-lg bg-surface-raised">
+                {runs.map((run, index) => (
+                  <div
+                    key={`${run.name}-${index}`}
+                    className="flex items-start gap-3 rounded-lg bg-surface-raised p-3"
+                  >
                     {run.status === "running" && (
-                      <Spinner className="w-4 h-4 text-accent shrink-0 animate-spin mt-0.5" />
+                      <Spinner className="mt-0.5 size-4 shrink-0 animate-spin text-accent" />
                     )}
                     {run.status === "done" && (
-                      <CheckCircle weight="fill" className="w-4 h-4 text-success shrink-0 mt-0.5" />
+                      <CheckCircle weight="fill" className="mt-0.5 size-4 shrink-0 text-success" />
                     )}
                     {run.status === "failed" && (
-                      <XCircle weight="fill" className="w-4 h-4 text-danger shrink-0 mt-0.5" />
+                      <XCircle weight="fill" className="mt-0.5 size-4 shrink-0 text-danger" />
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-sm font-medium truncate">{run.name}</p>
-                        <span className="text-xs font-mono text-muted shrink-0">{run.optimizer}</span>
+                        <p className="truncate text-sm font-medium">{run.name}</p>
+                        <span className="shrink-0 font-mono text-xs text-muted">
+                          {run.optimizer}
+                        </span>
                       </div>
                       <p className="text-xs text-muted">
                         {run.task} · {run.device}
                       </p>
                       {run.summary && (
-                        <div className="mt-2 text-xs text-muted space-y-0.5">
+                        <div className="mt-2 space-y-0.5 text-xs text-muted">
                           <p className="font-mono">
                             test loss {run.summary.test.loss.toFixed(4)}
                             {run.summary.test.accuracy !== undefined &&
@@ -488,13 +573,10 @@ export default function TrainingPage() {
                           </p>
                           <p className="truncate">{run.summary.model_path}</p>
                           {run.plotUrl && (
-                            <Image
+                            <PlotImage
                               src={run.plotUrl}
                               alt="Training curves"
-                              width={880}
-                              height={350}
-                              unoptimized
-                              className="mt-2 w-full h-auto rounded-lg border border-border bg-background"
+                              className="mt-2 w-full"
                             />
                           )}
                         </div>
@@ -508,14 +590,25 @@ export default function TrainingPage() {
           </section>
 
           <section className="rounded-lg border border-border bg-surface p-5 space-y-3">
-            <h2 className="text-sm font-medium">Logs</h2>
-            <div className="font-mono text-xs text-muted bg-surface-raised rounded-lg p-3 h-64 overflow-auto whitespace-pre-wrap">
-              {logs ? (
-                logs
-              ) : (
-                <p className="text-muted/60 mt-2">Waiting for training to start...</p>
-              )}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-medium">Logs</h2>
+                {training && <Spinner className="size-3.5 animate-spin text-accent" />}
+              </div>
+              {logs && <CopyButton text={logs} label="Copy logs" className="btn-sm" />}
             </div>
+            <pre
+              ref={logRef}
+              className="h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-raised p-3 font-mono text-xs text-muted"
+            >
+              {logs || (
+                <span className="text-muted/70">
+                  {training
+                    ? "Training is running. Logs appear when the run finishes."
+                    : "Logs from the next run will appear here."}
+                </span>
+              )}
+            </pre>
           </section>
         </div>
       </div>

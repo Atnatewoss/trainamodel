@@ -18,7 +18,7 @@ import {
   Link as LinkIcon,
   Download,
 } from "@phosphor-icons/react";
-import { formatTask } from "@/lib/model";
+import { formatBytes, formatTask } from "@/lib/model";
 import { useToast } from "@/components/toast/provider";
 
 type AddMethod = "upload" | "url" | "kaggle" | "huggingface";
@@ -138,6 +138,11 @@ export default function DatasetsPage() {
   const [hfRepo, setHfRepo] = useState("");
   const [hfFilePath, setHfFilePath] = useState("");
   const [hfImporting, setHfImporting] = useState(false);
+  const [hfProgress, setHfProgress] = useState<{
+    percent: number;
+    downloaded: number;
+    total: number;
+  } | null>(null);
   const [hfError, setHfError] = useState<string | null>(null);
   const [hfSelected, setHfSelected] = useState<string | null>(null);
   const [urlLoading, setUrlLoading] = useState(false);
@@ -198,10 +203,40 @@ export default function DatasetsPage() {
     setHfSelected(file ? `${repo}::${file}` : repo);
     setHfImporting(true);
     setHfError(null);
+    setHfProgress({ percent: 0, downloaded: 0, total: 0 });
     try {
       const { datasets } = await import("@/lib/api");
-      const data = await datasets.importHuggingFace(repo, file || undefined);
-      const dataset = toDatasetInfo(data.dataset);
+      const started = (await datasets.importHuggingFaceJob(repo, file || undefined)) as {
+        job_id?: string;
+      };
+      if (!started.job_id) throw new Error("Import did not start");
+
+      let status: {
+        status?: string;
+        percent?: number;
+        downloaded_bytes?: number;
+        total_bytes?: number;
+        dataset?: ImportedDataset;
+        error?: string;
+      } = {};
+      let attempts = 0;
+
+      do {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        status = (await datasets.huggingFaceJob(started.job_id)) as typeof status;
+        setHfProgress({
+          percent: status.percent ?? 0,
+          downloaded: status.downloaded_bytes ?? 0,
+          total: status.total_bytes ?? 0,
+        });
+        attempts += 1;
+      } while (status.status === "running" && attempts < 1500);
+
+      if (status.status !== "done" || !status.dataset) {
+        throw new Error(status.error || "Hugging Face import failed");
+      }
+
+      const dataset = toDatasetInfo(status.dataset);
       upsertDataset(dataset);
       setHfRepo("");
       setHfFilePath("");
@@ -211,6 +246,7 @@ export default function DatasetsPage() {
       setHfError(error instanceof Error ? error.message : "Import failed");
     } finally {
       setHfImporting(false);
+      setHfProgress(null);
     }
   }
 
@@ -437,13 +473,37 @@ export default function DatasetsPage() {
                   {hfImporting ? (
                     <>
                       <Spinner className="w-3.5 h-3.5 animate-spin" />
-                      Importing...
+                      {hfProgress && hfProgress.total > 0
+                        ? `${hfProgress.percent}%`
+                        : "Starting..."}
                     </>
                   ) : (
                     "Import"
                   )}
                 </button>
               </div>
+              {hfImporting && hfProgress && (
+                <div className="space-y-1">
+                  <div
+                    className="h-1.5 overflow-hidden rounded-full bg-surface-raised"
+                    role="progressbar"
+                    aria-valuenow={hfProgress.percent}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <div
+                      className="h-full bg-accent transition-[width] duration-200"
+                      style={{ width: `${hfProgress.percent}%` }}
+                    />
+                  </div>
+                  <div className="flex justify-between text-[11px] text-muted font-mono">
+                    <span>{hfProgress.percent}%</span>
+                    <span>
+                      {formatBytes(hfProgress.downloaded)} / {formatBytes(hfProgress.total)}
+                    </span>
+                  </div>
+                </div>
+              )}
               {hfError && (
                 <p className="text-xs text-danger">{hfError}</p>
               )}

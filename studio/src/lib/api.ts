@@ -107,7 +107,11 @@ function normalizeModelSummary(raw: any): ModelSummary {
     numFeatures: raw.num_features ?? 0,
     numClasses: raw.num_classes ?? 0,
     sizeMb,
+    numParams: typeof raw.num_params === "number" ? raw.num_params : null,
     hasPlot: Boolean(raw.has_plot),
+    hasModel: Boolean(raw.has_model ?? raw.hasModel),
+    datasetId: raw.dataset_id || raw.datasetId || "",
+    hfModelId: raw.hf_model_id || raw.hfModelId || null,
   };
 }
 
@@ -177,6 +181,15 @@ export const datasets = {
     });
     return { dataset: normalizeDataset(data.dataset) };
   },
+
+  importHuggingFaceJob: (repoId: string, filePath?: string, revision?: string) =>
+    apiFetch("/datasets/huggingface/jobs", {
+      method: "POST",
+      body: JSON.stringify({ repo_id: repoId, file_path: filePath || null, revision: revision || null }),
+    }),
+
+  huggingFaceJob: (jobId: string) =>
+    apiFetch(`/datasets/huggingface/jobs/${jobId}`),
 };
 
 export const training = {
@@ -235,6 +248,9 @@ export const models = {
       method: "POST",
       body: JSON.stringify({ model_id: modelId }),
     }),
+
+  huggingFaceJob: (jobId: string) =>
+    apiFetch(`/models/hf/jobs/${jobId}`),
 };
 
 export const health = {
