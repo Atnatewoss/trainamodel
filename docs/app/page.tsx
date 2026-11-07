@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CopyCommand } from "./components/landing/copy-command";
 import { HeroDemo } from "./components/landing/hero-demo";
+import { IsometricStack } from "./components/landing/isometric-stack";
 import { ThemeToggle } from "./components/landing/theme-toggle";
 import styles from "./components/landing/landing.module.css";
 
@@ -42,7 +43,7 @@ function Mark({ className }: { className?: string }) {
         strokeWidth="6"
         strokeLinecap="round"
       />
-      <circle cx="56" cy="52" r="6" fill="#FF5A1F" />
+      <circle cx="56" cy="52" r="6" fill="#b9ff3d" />
     </svg>
   );
 }
@@ -94,29 +95,52 @@ export default async function Home() {
       </header>
 
       <main>
-        <section className={styles.hero}>
-          <div className={styles.heroCopy}>
-            <h1 className={styles.headline}>
-              Train a model.
-              <br />
-              Get a typed client.
-            </h1>
-            <p className={styles.subhead}>
-              Point tam at a dataset. It trains the model and hands your frontend team a typed
-              Python and TypeScript client. No ML handoff doc.
-            </p>
-            <CopyCommand command={installCommand} />
+        <section className={styles.heroSection}>
+          <div className={styles.hero}>
+            <div className={styles.heroCopy}>
+              <p className={styles.eyebrow}>
+                <span className={styles.eyebrowDot} aria-hidden="true" />
+                LOCAL MODEL INFRASTRUCTURE
+              </p>
+              <h1 className={styles.headline}>
+                Train a model.
+                <br />
+                <span className={styles.signalText}>Get a typed client.</span>
+              </h1>
+              <p className={styles.subhead}>
+                Point tam at a dataset. It trains the model and hands your frontend team a typed
+                Python and TypeScript client. No ML handoff doc.
+              </p>
+              <CopyCommand command={installCommand} />
+              <div className={styles.heroLinks}>
+                <Link href={docsHref} className={styles.textLink}>
+                  read the docs <span className={styles.linkArrow} aria-hidden="true">-&gt;</span>
+                </Link>
+                <a href={repoHref} className={styles.textLink} target="_blank" rel="noreferrer">
+                  source on github <span className={styles.linkArrow} aria-hidden="true">-&gt;</span>
+                </a>
+              </div>
+            </div>
+
+            <div className={styles.isoWrap}>
+              <IsometricStack />
+            </div>
           </div>
 
-          <div className={styles.demoWrap}>
-            <HeroDemo />
+          <div className={styles.heroRail} aria-label="Workflow">
+            <span><i aria-hidden="true" /> dataset in</span>
+            <span><i aria-hidden="true" /> model out</span>
+            <span><i aria-hidden="true" /> client typed</span>
+            <span className={styles.heroRailNote}>every layer runs on your machine</span>
           </div>
+        </section>
 
-          <div className={styles.heroLinks}>
-            <Link href={docsHref} className={styles.textLink}>
-              read the docs <span className={styles.linkArrow} aria-hidden="true">-&gt;</span>
-            </Link>
+        <section className={styles.demoSection}>
+          <div className={styles.demoHead}>
+            <span>PRODUCT SURFACE / PREVIEW</span>
+            <span>churn.csv · typed client</span>
           </div>
+          <HeroDemo />
         </section>
 
         <section className={styles.section}>
@@ -217,17 +241,23 @@ const p = await churn.predict({
           </div>
         </section>
 
-        <section className={styles.closing}>
-          <h2 className={styles.closingTitle}>Point it at your data.</h2>
-          <CopyCommand command={installCommand} />
-          <div className={styles.closingActions}>
-            <a href={repoHref} className={styles.primaryButton} target="_blank" rel="noreferrer">
-              <StarIcon className={styles.starIcon} />
-              <span>star on github</span>
-            </a>
-            <Link href={docsHref} className={styles.textLink}>
-              read the docs <span className={styles.linkArrow} aria-hidden="true">-&gt;</span>
-            </Link>
+        <section className={styles.closingSection}>
+          <div className={styles.closing}>
+            <p className={styles.eyebrow}>
+              <span className={styles.eyebrowDot} aria-hidden="true" />
+              READY WHEN YOU ARE
+            </p>
+            <h2 className={styles.closingTitle}>Point it at your data.</h2>
+            <CopyCommand command={installCommand} />
+            <div className={styles.closingActions}>
+              <a href={repoHref} className={styles.primaryButton} target="_blank" rel="noreferrer">
+                <StarIcon className={styles.starIcon} />
+                <span>star on github</span>
+              </a>
+              <Link href={docsHref} className={styles.textLink}>
+                read the docs <span className={styles.linkArrow} aria-hidden="true">-&gt;</span>
+              </Link>
+            </div>
           </div>
         </section>
       </main>

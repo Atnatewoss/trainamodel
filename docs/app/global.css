@@ -11,6 +11,13 @@
   --muted: #6b675e;
   --line: #d9d2c3;
   --accent: #ff5a1f;
+  --void: #050605;
+  --void-ink: #f6f4ec;
+  --void-muted: #a3a79a;
+  --void-line: rgba(246, 244, 236, 0.14);
+  --signal: #b9ff3d;
+  --signal-soft: rgba(185, 255, 61, 0.12);
+  --signal-glow: rgba(185, 255, 61, 0.28);
   color-scheme: light;
 }
 
