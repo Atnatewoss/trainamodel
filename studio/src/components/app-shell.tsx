@@ -25,8 +25,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         setCommandOpen((current) => !current);
       }
     }
+    function onOpenAssistant() {
+      setAssistantOpen(true);
+    }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("tam:open-assistant", onOpenAssistant);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("tam:open-assistant", onOpenAssistant);
+    };
   }, []);
 
   return (
@@ -46,7 +53,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="flex min-h-0 flex-1">
           <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">{children}</main>
           {assistantOpen ? (
-            <aside className="hidden min-h-0 w-[460px] shrink-0 overflow-hidden border-l border-border bg-background lg:flex lg:flex-col" aria-label="Studio assistant">
+            <aside className="hidden min-h-0 w-[460px] min-w-[460px] max-w-[460px] shrink-0 overflow-hidden border-l border-border bg-background lg:flex lg:flex-col" aria-label="Studio assistant">
               <div className="flex min-h-0 flex-1 p-3"><StudioAssistant variant="panel" /></div>
             </aside>
           ) : null}
