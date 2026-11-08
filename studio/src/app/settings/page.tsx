@@ -38,6 +38,14 @@ export default function SettingsPage() {
           <div className="flex items-center gap-3"><button type="button" onClick={saveKey} className="btn-primary">Save for this session</button>{saved ? <span className="text-copy-12 text-success">Saved in this browser session.</span> : null}<button type="button" onClick={() => window.dispatchEvent(new CustomEvent("tam:open-assistant"))} className="inline-flex items-center gap-1.5 text-label-13 text-accent hover:underline"><ChatCircleDots className="size-4" />Open assistant</button></div>
         </div>
       </section>
+
+      <section className="panel">
+        <div className="panel-header"><div className="flex items-center gap-2"><Key className="size-4 text-accent" /><h2 className="text-label-14">Hugging Face (remote training)</h2></div><span className="text-label-12-mono text-muted">Jobs API</span></div>
+        <div className="panel-body space-y-3">
+          <p className="text-copy-13 text-muted">Used to launch training jobs on Hugging Face compute. Stored in this browser session only.</p>
+          <div className="space-y-2"><label className="text-label-13" htmlFor="hf-token">Hugging Face token</label><input id="hf-token" type="password" autoComplete="off" className="field font-mono" placeholder="hf_..." onChange={(event) => { const v = event.target.value.trim(); if (v) sessionStorage.setItem("tam-hf-token", v); else sessionStorage.removeItem("tam-hf-token"); }} /></div>
+        </div>
+      </section>
     </div>
   );
 }
