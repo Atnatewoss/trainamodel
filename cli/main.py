@@ -14,6 +14,7 @@ def main():
     command = sys.argv[1]
 
     if command == "train":
+        from cli.commands.train import run as cmd_train
         cmd_train()
     elif command == "predict":
         cmd_predict()
