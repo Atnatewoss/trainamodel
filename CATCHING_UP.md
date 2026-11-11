@@ -154,6 +154,18 @@ adapter for supported pipelines or label these as external downloads.
 
 ## Potential next tasks
 
+### Workload packaging — known limits (from review, do not block provider work)
+
+- Dependency reproducibility: bundle `requirements.txt` is constraint-based, not locked. Pin
+  or lock the remote environment before production so the same workload cannot silently
+  install different dependency versions later.
+- Image training: image requirements are statically checked; no clean-environment image
+  training run yet. Add one when practical.
+- Reference datasets (URL sources) are re-resolved remotely and depend on network access
+  and the remote source remaining available. Make this explicit in the API and UI.
+- Archive hardening: traversal checks exist; before accepting untrusted bundles in
+  production also verify symlink handling, archive size limits and extraction limits.
+
 ### Next PR: restore the end-to-end path
 
 1. Define one dataset and model response shape in `studio/src/lib/api.ts` and map server
