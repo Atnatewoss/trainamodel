@@ -115,7 +115,7 @@ class TrainingRunRecord(Base):
 
 
 class RemoteJobRecord(Base):
-    """Reserved for the remote-execution phase; no writers yet."""
+    """Provider-independent remote execution job (written by src/remote)."""
 
     __tablename__ = "remote_jobs"
 
@@ -123,7 +123,7 @@ class RemoteJobRecord(Base):
     provider: Mapped[str] = mapped_column(String(64))
     external_id: Mapped[str | None] = mapped_column(String(255))
     model_id: Mapped[str | None] = mapped_column(String(255))
-    status: Mapped[str] = mapped_column(String(32), default="pending")
+    status: Mapped[str] = mapped_column(String(32), default="queued")
     config: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     error: Mapped[str | None] = mapped_column(Text)
@@ -132,7 +132,7 @@ class RemoteJobRecord(Base):
 
 
 class ProviderConfigRecord(Base):
-    """Reserved for provider configuration (e.g. Hugging Face) in a later phase."""
+    """Persisted provider settings; credentials stay in environment variables."""
 
     __tablename__ = "provider_configs"
 

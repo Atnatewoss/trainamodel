@@ -9,6 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.db.config import dispose_engine, get_engine
+from src.remote.orchestrator import RemoteTrainingOrchestrator
 from src.trainamodel.server.routes import datasets, training, models
 
 structlog.configure(
@@ -29,9 +30,11 @@ log = structlog.get_logger()
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     # Services build their session factories at import; this makes sure the
-    # default database exists and its migrations are current, and disposes
-    # engine connections cleanly on shutdown.
+    # default database exists and its migrations are current, resumes any
+    # remote jobs left active by a previous run, and disposes engine
+    # connections cleanly on shutdown.
     get_engine()
+    RemoteTrainingOrchestrator().recover_jobs()
     yield
     dispose_engine()
 
