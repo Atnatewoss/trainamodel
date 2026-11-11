@@ -91,12 +91,18 @@ def build_workload(
     datasets_dir: Path | None = None,
     models_dir: Path | None = None,
     session_factory=None,
+    source: str | None = None,
+    data_type: str | None = None,
 ) -> dict:
     """Build a workload bundle directory plus its zip archive.
 
     `request` is a RemoteTrainingRequest (or an equivalent dict); provider,
     hardware and timeout fields are provider-side and ignored here. Returns
     a descriptor: {"bundle_dir", "archive", "config", "manifest"}.
+
+    `source` and `data_type` supply pre-resolved dataset facts (used by
+    execution providers, which must not reach into the database); without
+    them the dataset is resolved through DatasetService like local training.
     """
     params = _request_params(request)
     wheel = Path(wheel)
@@ -104,18 +110,21 @@ def build_workload(
     if not wheel.is_file():
         raise WorkloadBuildError(f"TAM wheel not found: {wheel}")
 
-    dataset_service = DatasetService(base_dir=datasets_dir, session_factory=session_factory)
     dataset_id = params.get("dataset_id")
     if not dataset_id:
         raise WorkloadBuildError("Request is missing dataset_id")
-    try:
-        dataset_meta = dataset_service.get(dataset_id)
-        source = dataset_service.get_source_path(dataset_id)
-    except DatasetNotFoundError as exc:
-        raise WorkloadBuildError(str(exc)) from exc
+
+    if source is None or data_type is None:
+        dataset_service = DatasetService(base_dir=datasets_dir, session_factory=session_factory)
+        try:
+            dataset_meta = dataset_service.get(dataset_id)
+            source = source or dataset_service.get_source_path(dataset_id)
+        except DatasetNotFoundError as exc:
+            raise WorkloadBuildError(str(exc)) from exc
+        data_type = data_type or dataset_meta.get("data_type")
 
     # Legacy metadata omits data_type; tabular is Dataset.load's fallback loader.
-    data_type = str(dataset_meta.get("data_type") or "tabular")
+    data_type = str(data_type or "tabular")
     requirements = TASK_REQUIREMENTS.get(data_type)
     if requirements is None:
         raise WorkloadBuildError(

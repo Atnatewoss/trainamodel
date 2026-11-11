@@ -150,7 +150,10 @@ adapter for supported pipelines or label these as external downloads.
   None exist yet. README also documents flags that `tam train` ignores: `--remote`,
   `--val-split`, `--test-split`, `--optimizer-kwargs`. The CLI uses
   `parse_known_args`, so unknown flags fail silently.
-- The Settings page holds state that is never persisted or sent anywhere.
+- The Settings page holds state that is never persisted or sent anywhere. Partly
+  resolved: the Hugging Face token now persists server-side (owner-only file, never the
+  database). The OpenAI assistant key stays browser-session-only by design — make that
+  explicit in the UI copy if it confuses users.
 
 ## Potential next tasks
 
@@ -165,6 +168,24 @@ adapter for supported pipelines or label these as external downloads.
   and the remote source remaining available. Make this explicit in the API and UI.
 - Archive hardening: traversal checks exist; before accepting untrusted bundles in
   production also verify symlink handling, archive size limits and extraction limits.
+
+### Hugging Face provider — implemented, real remote run pending
+
+- `src/remote/providers/huggingface.py` implements the full provider contract against the
+  Jobs API of `huggingface_hub` (experimental): bundle upload to a private Hub dataset
+  repo, generated uv bootstrap job, stage-to-lifecycle mapping, logs, cancel, and
+  artifact retrieval through `result.json`. Covered by mocked-SDK tests incl. an
+  orchestrator end-to-end run.
+- The HF token lives outside the database: `HF_TOKEN` env var, Studio Settings
+  (`/api/settings/hf-token`, stored owner-only at `~/.tam/secrets/hf_token`), or
+  `hf auth login` storage — resolution order env → Settings → hf CLI
+  (`src/common/secrets.py`, `resolve_hf_token()`). The Settings page shows status and
+  toasts when no token is configured; responses never echo the value.
+- A real minimal remote job is still unrun: it needs a token with Jobs + repo-write
+  permissions and pre-paid credits (billing). Verified smoke script: the E2E flow in
+  `tests/remote/test_huggingface_provider.py` mirrors it exactly.
+- The job filesystem is wiped at job end, so outputs must be pushed to the workload repo
+  by the bootstrap (done) or a bucket volume (`volumes=` param exists if needed later).
 
 ### Next PR: restore the end-to-end path
 

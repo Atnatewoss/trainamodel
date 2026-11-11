@@ -149,6 +149,7 @@ class RemoteTrainingOrchestrator:
                 "name": dataset.get("name"),
                 "source_path": dataset.get("source_path"),
                 "task_type": dataset.get("task_type"),
+                "data_type": dataset.get("data_type"),
                 "target_column": dataset.get("target_column"),
             },
         }

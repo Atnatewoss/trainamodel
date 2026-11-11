@@ -271,3 +271,15 @@ export const models = {
 export const health = {
   check: () => apiFetch("/health"),
 };
+
+export const settings = {
+  hfTokenStatus: () =>
+    apiFetch("/settings/hf-token") as Promise<{ configured: boolean; source: string | null }>,
+  saveHfToken: (token: string) =>
+    apiFetch("/settings/hf-token", {
+      method: "PUT",
+      body: JSON.stringify({ token }),
+    }),
+  removeHfToken: () =>
+    apiFetch("/settings/hf-token", { method: "DELETE" }) as Promise<{ configured: boolean; source: string | null }>,
+};
