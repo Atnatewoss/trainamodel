@@ -140,9 +140,12 @@ adapter for supported pipelines or label these as external downloads.
 
 ### P2: packaging and docs overclaim
 
-- `pyproject.toml` names the package `trainamodel`, but code imports top-level `src.*` and
+- ~~`pyproject.toml` names the package `trainamodel`, but code imports top-level `src.*` and
   `cli.main`. `pip install .` likely produces a broken install outside the repo. Only
-  editable use from the repo root is known to work.
+  editable use from the repo root is known to work.~~ Resolved: the wheel ships `src` and
+  `cli` as top-level packages and is verified in a clean venv — imports resolve from
+  site-packages and the remote workload entrypoint trains from the installed wheel alone
+  (`src/remote/workload.py` builds provider-independent bundles around it).
 - README claims remote GPU training, image/audio/text training, and installable clients.
   None exist yet. README also documents flags that `tam train` ignores: `--remote`,
   `--val-split`, `--test-split`, `--optimizer-kwargs`. The CLI uses
