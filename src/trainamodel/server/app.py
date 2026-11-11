@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from src.db.config import dispose_engine, get_engine
 from src.remote.orchestrator import RemoteTrainingOrchestrator
-from src.trainamodel.server.routes import datasets, training, models
+from src.trainamodel.server.routes import datasets, models, settings, training
 
 structlog.configure(
     processors=[
@@ -74,6 +74,7 @@ async def add_request_id(request: Request, call_next):
 
 
 app.include_router(datasets.router, prefix="/datasets", tags=["datasets"])
+app.include_router(settings.router, prefix="/settings", tags=["settings"])
 app.include_router(training.router, prefix="/training", tags=["training"])
 app.include_router(models.router, prefix="/models", tags=["models"])
 
