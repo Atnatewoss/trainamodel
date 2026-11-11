@@ -128,9 +128,8 @@ sample-dataset source anymore. Fix: one list, or add a real sample source.
 ### P1: model identity and versioning
 
 - Model directory id is `md5(source + name)` from the dataset. Retraining the same dataset
-  overwrites the previous model. There is no run id, timestamp, or model registry.
-- `TrainingService` duplicates list, get, and delete from `ModelService`. Two sources of
-  truth can drift.
+  overwrites the previous model. Completed runs are recorded in the `training_runs` table,
+  but there is no model registry or versioned artifacts.
 
 ### P2: Hugging Face import is a downloader, not a model import
 

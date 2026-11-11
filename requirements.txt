@@ -8,3 +8,5 @@ torch>=2.0
 matplotlib>=3.7
 kaggle>=2.0
 huggingface_hub>=0.20
+sqlalchemy>=2.0
+alembic>=1.13
