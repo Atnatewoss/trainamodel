@@ -34,6 +34,12 @@ async def lifespan(_: FastAPI):
     # remote jobs left active by a previous run, and disposes engine
     # connections cleanly on shutdown.
     get_engine()
+    try:
+        from src.remote.providers.huggingface import register_huggingface_provider
+
+        register_huggingface_provider()
+    except ImportError:
+        log.warning("provider_unavailable", provider="huggingface", reason="huggingface_hub not installed")
     RemoteTrainingOrchestrator().recover_jobs()
     yield
     dispose_engine()

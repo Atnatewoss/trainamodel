@@ -95,6 +95,23 @@ class RemoteExecutionProvider:
         """Return whether this provider implements an operation."""
         return operation in self.capabilities
 
+    def credential_status(self) -> dict | None:
+        """Describe the credential this provider needs for the Settings UI.
+
+        Returns None when the provider needs no stored credential; otherwise
+        a dict with at least `label`, `configured` and `source` (never the
+        credential value itself).
+        """
+        return None
+
+    def set_credential(self, value: str | None) -> dict:
+        """Validate and store the provider credential; None clears it.
+
+        Raises ValueError with an actionable message on a bad value; returns
+        the new credential_status().
+        """
+        self._unsupported("set_credential")
+
     def _unsupported(self, operation: str):
         raise ProviderUnsupportedOperation(
             f"provider '{self.name or type(self).__name__}' does not support '{operation}'"
