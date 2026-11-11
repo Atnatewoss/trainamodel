@@ -103,126 +103,40 @@ function ModelCard({
   }
 
   return (
-    <div 
+    <div
       onClick={() => router.push(`/models/${model.id}`)}
-      className="group h-full cursor-pointer overflow-hidden rounded-lg border border-border bg-surface transition-all hover:border-accent/50 hover:shadow-sm"
+      className="group flex items-center gap-3 px-3 py-2 cursor-pointer border-b border-border hover:bg-surface-raised transition-colors"
     >
-      <div className="space-y-3 p-3.5">
-        <div className="flex items-start justify-between">
-          <div className="flex items-start gap-3">
-            <span className="text-[11px] font-mono text-muted mt-0.5 w-4 shrink-0">{index + 1}.</span>
-            <div>
-              <h3 className="font-medium capitalize">{model.name}</h3>
-              <p className="text-xs text-muted mt-0.5 font-mono">{model.id}</p>
-            </div>
-          </div>
-          <span className="text-[11px] text-muted bg-surface-raised px-2 py-0.5 rounded-sm border border-border font-mono">
-            {model.optimizer}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          <span className="flex items-center gap-1 text-[11px] text-accent bg-accent/10 px-2 py-0.5 rounded-full">
-            <Tag className="w-3 h-3" />
+      <span className="text-[11px] font-mono text-muted w-4 shrink-0">{index + 1}.</span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <h3 className="font-medium capitalize truncate">{model.name}</h3>
+          <span className="text-[11px] text-accent bg-accent/10 px-2 py-0.5 rounded-full shrink-0">
             {formatTask(model.task)}
           </span>
-          <span className="flex items-center gap-1 text-[11px] text-muted bg-surface-raised px-2 py-0.5 rounded-full">
-            <Table className="w-3 h-3" />
-            {model.split?.total?.toLocaleString() ?? "?"} rows
-          </span>
-          {model.targetColumn && (
-            <span className="flex items-center gap-1 text-[11px] text-muted bg-surface-raised px-2 py-0.5 rounded-full">
-              <Hash className="w-3 h-3" />
-              target: {model.targetColumn}
-            </span>
-          )}
-          {model.hfModelId && (
-            <span className="chip chip-accent">Hub snapshot</span>
-          )}
+          {model.hfModelId && <span className="chip chip-accent shrink-0">Hub</span>}
         </div>
-
-        <div className="grid grid-cols-2 gap-2 text-xs">
-          <div className="p-2 rounded-lg bg-surface-raised">
-            <p className="text-muted">Test loss</p>
-            <p className="font-mono text-sm text-foreground mt-0.5">{testLoss}</p>
-          </div>
-          <div className="p-2 rounded-lg bg-surface-raised">
-            <p className="text-muted">Test metric</p>
-            <p className="font-mono text-sm text-foreground mt-0.5">{testMetric}</p>
-          </div>
-          <div className="p-2 rounded-lg bg-surface-raised">
-            <p className="text-muted">Epochs</p>
-            <p className="font-mono text-sm text-foreground mt-0.5">
-              {model.epochs}
-            </p>
-          </div>
-          <div className="p-2 rounded-lg bg-surface-raised">
-            <p className="text-muted">Size</p>
-            <p className="font-mono text-sm text-foreground mt-0.5">
-              {model.sizeMb
-                ? model.sizeMb < 0.1
-                  ? `${Math.max(1, Math.round(model.sizeMb * 1024))} KB`
-                  : `${model.sizeMb.toFixed(1)} MB`
-                : "—"}
-            </p>
-          </div>
-          <div className="p-2 rounded-lg bg-surface-raised">
-            <p className="text-muted">Parameters</p>
-            <p className="font-mono text-sm text-foreground mt-0.5">
-              {formatParams(model.numParams)}
-            </p>
-          </div>
-          <div className="p-2 rounded-lg bg-surface-raised">
-            <p className="text-muted">Target</p>
-            <p className="font-mono text-sm text-foreground mt-0.5 truncate">
-              {model.targetColumn || "—"}
-            </p>
-          </div>
-        </div>
-
-        {fracs && (
-          <div>
-            <p className="text-[11px] text-muted mb-1">Train / Val / Test</p>
-            <div className="flex h-2 rounded-full overflow-hidden">
-              <div className="bg-accent" style={{ width: `${fracs.train}%` }} />
-              <div className="bg-warning" style={{ width: `${fracs.val}%` }} />
-              <div className="bg-muted" style={{ width: `${fracs.test}%` }} />
-            </div>
-          </div>
-        )}
-
-        <div className="flex items-center justify-between gap-2 pt-1">
-          <span className="flex items-center gap-1.5 text-[11px] text-muted">
-            <Clock className="w-3 h-3" />
-            {formatDate(model.createdAt)}
-          </span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={copyPath}
-              className="btn btn-secondary btn-sm"
-            >
-              {copied ? (
-                <CheckCircle weight="fill" className="size-3.5 text-success" />
-              ) : (
-                <Copy className="size-3.5" />
-              )}
-              {copied ? "Copied" : "Copy ID"}
-            </button>
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onDelete(model);
-              }}
-              className="btn btn-secondary btn-sm hover:border-danger/40 hover:text-danger"
-              title={`Delete ${model.name}`}
-            >
-              <Trash className="size-3.5" />
-              Delete
-            </button>
-          </div>
-        </div>
+        <p className="text-xs text-muted font-mono truncate">{model.id}</p>
+      </div>
+      <span className="text-[11px] text-muted bg-surface-raised px-2 py-0.5 rounded-sm border border-border font-mono shrink-0">
+        {model.optimizer}
+      </span>
+      <span className="text-xs font-mono text-foreground shrink-0">{testLoss} loss</span>
+      <span className="text-xs font-mono text-foreground shrink-0">{testMetric}</span>
+      <span className="text-xs text-muted shrink-0">{model.split?.total?.toLocaleString() ?? "?"} rows</span>
+      <span className="text-[11px] text-muted shrink-0">{formatDate(model.createdAt)}</span>
+      <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+        <button type="button" onClick={copyPath} className="btn btn-secondary btn-sm">
+          {copied ? <CheckCircle weight="fill" className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
+        </button>
+        <button
+          type="button"
+          onClick={() => onDelete(model)}
+          className="btn btn-secondary btn-sm hover:border-danger/40 hover:text-danger"
+          title={`Delete ${model.name}`}
+        >
+          <Trash className="size-3.5" />
+        </button>
       </div>
     </div>
   );
@@ -416,7 +330,7 @@ export default function ModelsPage() {
             )}
           </div>
         ) : (
-          <div className="grid gap-3 p-4 md:grid-cols-2">
+          <div className="flex flex-col divide-y divide-border">
             {visible.map((model, index) => (
               <ModelCard
                 key={model.id}

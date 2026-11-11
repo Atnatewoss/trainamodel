@@ -791,29 +791,69 @@ export default function TrainingPage() {
               </div>
 
               <div>
-                <p className="mb-1.5 text-label-12 text-muted">Device</p>
+                <p className="mb-1.5 text-label-12 text-muted">Training target</p>
                 <div className="flex flex-wrap gap-2">
-                  {[
-                    { id: "auto" as const, label: "Auto", icon: Lightning },
-                    { id: "cpu" as const, label: "CPU", icon: Cpu },
-                    { id: "cuda" as const, label: "CUDA", icon: Cpu },
-                    { id: "mps" as const, label: "MPS", icon: Cpu },
-                  ].map((option) => {
-                    const Icon = option.icon;
-                    return (
-                      <button
-                        key={option.id}
-                        type="button"
-                        onClick={() => setDevice(option.id)}
-                        aria-pressed={device === option.id}
-                        className={`btn btn-secondary ${device === option.id ? "btn-selected" : ""}`}
-                      >
-                        <Icon className="size-4" />
-                        {option.label}
-                      </button>
-                    );
-                  })}
+                  {(["local", "remote"] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        setTrainingTarget(t);
+                        if (t === "local") sessionStorage.removeItem("tam-remote-api-url");
+                        else if (remoteUrl.trim()) sessionStorage.setItem("tam-remote-api-url", remoteUrl.trim());
+                      }}
+                      className={`btn btn-secondary ${trainingTarget === t ? "btn-selected" : ""}`}
+                    >
+                      {t === "local" ? "Local" : "Remote"}
+                    </button>
+                  ))}
                 </div>
+                {trainingTarget === "remote" ? (
+                  <>
+                    <input
+                      type="url"
+                      value={remoteUrl}
+                      onChange={(e) => {
+                        setRemoteUrl(e.target.value);
+                        if (e.target.value.trim()) sessionStorage.setItem("tam-remote-api-url", e.target.value.trim());
+                      }}
+                      placeholder="https://tam-server.example.com"
+                      className="field mt-2"
+                    />
+                    <p className="mt-1 text-copy-12 text-muted">
+                      URL of a reachable tam API server (run `tam server` on a machine with a GPU).
+                      All training, dataset, and model calls will go there. For serverless GPU
+                      providers (Modal, RunPod, Hugging Face), deploy the tam server image there and
+                      paste its URL here.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="mb-1.5 mt-3 text-label-12 text-muted">Device</p>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { id: "auto" as const, label: "Auto", icon: Lightning },
+                        { id: "cpu" as const, label: "CPU", icon: Cpu },
+                        { id: "cuda" as const, label: "CUDA", icon: Cpu },
+                        { id: "mps" as const, label: "MPS", icon: Cpu },
+                      ].map((option) => {
+                        const Icon = option.icon;
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            onClick={() => setDevice(option.id)}
+                            aria-pressed={device === option.id}
+                            className={`btn btn-secondary ${device === option.id ? "btn-selected" : ""}`}
+                          >
+                            <Icon className="size-4" />
+                            {option.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </section>
