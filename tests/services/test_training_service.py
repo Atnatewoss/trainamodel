@@ -18,9 +18,9 @@ def tmp_tam(tmp_path):
 
 
 @pytest.fixture
-def svc(tmp_tam):
+def svc(tmp_tam, session_factory):
     ds_dir, models_dir = tmp_tam
-    return TrainingService(models_dir=models_dir, datasets_dir=ds_dir)
+    return TrainingService(models_dir=models_dir, datasets_dir=ds_dir, session_factory=session_factory)
 
 
 def _make_dataset(ds_dir: Path, dataset_id: str):

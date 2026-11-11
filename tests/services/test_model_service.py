@@ -16,8 +16,8 @@ def tmp_tam(tmp_path):
 
 
 @pytest.fixture
-def svc(tmp_tam):
-    return ModelService(base_dir=tmp_tam)
+def svc(tmp_tam, session_factory):
+    return ModelService(base_dir=tmp_tam, session_factory=session_factory)
 
 
 def _make_model(d: Path, model_id: str, extra: dict | None = None):
@@ -131,9 +131,9 @@ def _train_tiny(tmp_path, csv_name: str, target: str) -> tuple:
 
 
 class TestModelServicePredict:
-    def test_regression_single(self):
+    def test_regression_single(self, session_factory):
         model_id, models_dir = _train_tiny(None, "houses.csv", "price")
-        svc = ModelService(base_dir=models_dir)
+        svc = ModelService(base_dir=models_dir, session_factory=session_factory)
         result = svc.predict(model_id, {
             "sqft": 2000.0, "bedrooms": 3.0, "bathrooms": 2.0,
             "age_years": 10.0, "garage": 1.0,
@@ -142,18 +142,18 @@ class TestModelServicePredict:
         assert "prediction" in result
         assert isinstance(result["prediction"], float)
 
-    def test_classification_single(self):
+    def test_classification_single(self, session_factory):
         model_id, models_dir = _train_tiny(None, "fruits.csv", "label")
-        svc = ModelService(base_dir=models_dir)
+        svc = ModelService(base_dir=models_dir, session_factory=session_factory)
         result = svc.predict(model_id, {"weight": 150.0, "size": 7.0, "sweetness": 8.0})
         assert isinstance(result, dict)
         assert "prediction" in result
         assert "confidence" in result
         assert 0.0 <= result["confidence"] <= 1.0
 
-    def test_batch_prediction(self):
+    def test_batch_prediction(self, session_factory):
         model_id, models_dir = _train_tiny(None, "houses.csv", "price")
-        svc = ModelService(base_dir=models_dir)
+        svc = ModelService(base_dir=models_dir, session_factory=session_factory)
         inputs = [
             {"sqft": 1500.0, "bedrooms": 2.0, "bathrooms": 1.0, "age_years": 20.0, "garage": 0.0},
             {"sqft": 3000.0, "bedrooms": 4.0, "bathrooms": 3.0, "age_years": 5.0, "garage": 2.0},
@@ -164,7 +164,7 @@ class TestModelServicePredict:
         for r in results:
             assert "prediction" in r
 
-    def test_unknown_model_raises(self):
-        svc = ModelService()
+    def test_unknown_model_raises(self, session_factory):
+        svc = ModelService(session_factory=session_factory)
         with pytest.raises(ModelNotFoundError):
             svc.predict("nonexistent-model-id-xyz", {"x": 1.0})

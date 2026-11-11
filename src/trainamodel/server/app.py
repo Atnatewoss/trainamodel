@@ -2,11 +2,13 @@
 
 import time
 import uuid
+from contextlib import asynccontextmanager
 
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from src.db.config import dispose_engine, get_engine
 from src.trainamodel.server.routes import datasets, training, models
 
 structlog.configure(
@@ -24,10 +26,21 @@ structlog.configure(
 
 log = structlog.get_logger()
 
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Services build their session factories at import; this makes sure the
+    # default database exists and its migrations are current, and disposes
+    # engine connections cleanly on shutdown.
+    get_engine()
+    yield
+    dispose_engine()
+
+
 app = FastAPI(
     title="TAM API",
     description="Train a Model - API Server",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(

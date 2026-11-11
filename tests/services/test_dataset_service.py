@@ -16,8 +16,8 @@ def tmp_tam(tmp_path):
 
 
 @pytest.fixture
-def svc(tmp_tam):
-    return DatasetService(base_dir=tmp_tam)
+def svc(tmp_tam, session_factory):
+    return DatasetService(base_dir=tmp_tam, session_factory=session_factory)
 
 
 def _make_dataset(d: Path, dataset_id: str, name: str = "Test"):
