@@ -382,7 +382,9 @@ export default function TrainingPage() {
   const hyperValid = epochs >= 1 && batchSize >= 1 && lr > 0;
 
   const activeProvider = providers.find((provider) => provider.name === providerName) ?? null;
-  const credentialReady = Boolean(activeProvider?.credential?.configured);
+  const credentialReady =
+    activeProvider !== null &&
+    (activeProvider.credential === null || activeProvider.credential.configured);
   const maxTimeoutMinutes = remoteLimits
     ? Math.max(1, Math.floor(remoteLimits.max_timeout_seconds / 60))
     : 360;
@@ -1031,6 +1033,8 @@ export default function TrainingPage() {
                           max={maxTimeoutMinutes}
                           value={timeoutMinutes}
                           onChange={(event) => setTimeoutMinutes(Number(event.target.value))}
+                          aria-invalid={!timeoutValid}
+                          aria-describedby={!timeoutValid ? "training-timeout-error" : undefined}
                           className="field font-mono"
                         />
                       </div>
@@ -1040,7 +1044,7 @@ export default function TrainingPage() {
                       <p className="text-copy-12 text-warning">{hardwareError}</p>
                     ) : null}
                     {!timeoutValid ? (
-                      <p className="text-copy-12 text-warning">
+                      <p id="training-timeout-error" className="text-copy-12 text-warning">
                         Timeout must be between 1 and {maxTimeoutMinutes} minutes.
                       </p>
                     ) : null}
