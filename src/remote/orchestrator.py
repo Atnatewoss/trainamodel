@@ -31,7 +31,15 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from src.common.config import DATASETS_DIR, MODELS_DIR, REMOTE_JOBS_DIR
+from src.common.config import (
+    DATASETS_DIR,
+    MODELS_DIR,
+    REMOTE_JOBS_DIR,
+    TAM_REMOTE_MAX_CONCURRENT_JOBS,
+    TAM_REMOTE_MAX_SUBMISSIONS_PER_HOUR,
+    TAM_REMOTE_MAX_SUBMISSIONS_PER_DAY,
+    TAM_REMOTE_MAX_TIMEOUT_SECONDS,
+)
 from src.db.config import get_session_factory
 from src.db.models import RemoteJobRecord
 from src.db.repositories import (
@@ -69,6 +77,22 @@ class ProviderNotAvailableError(RemoteJobError):
 
 class InvalidRemoteTrainingRequestError(ValueError):
     """Raised when a remote training request fails validation."""
+
+
+class SubmissionRateLimitError(RemoteJobError):
+    """Raised when submission rate limit is exceeded."""
+
+
+class ConcurrentJobLimitError(RemoteJobError):
+    """Raised when concurrent job limit is exceeded."""
+
+
+class MaximumTimeoutExceededError(RemoteJobError):
+    """Raised when requested timeout exceeds maximum."""
+
+
+class UnsupportedHardwareError(RemoteJobError):
+    """Raised when requested hardware is unsupported."""
 
 
 @dataclasses.dataclass
@@ -139,6 +163,36 @@ class RemoteTrainingOrchestrator:
         if request.hardware is not None:
             settings = {**settings, "hardware": request.hardware}
         provider_config = provider.validate_config(settings)
+
+        # Timeout safeguard.
+        timeout = request.timeout_seconds
+        if timeout is None:
+            timeout = 3600.0
+        if TAM_REMOTE_MAX_TIMEOUT_SECONDS > 0 and timeout > TAM_REMOTE_MAX_TIMEOUT_SECONDS:
+            raise MaximumTimeoutExceededError(
+                f"requested timeout {timeout}s exceeds maximum {TAM_REMOTE_MAX_TIMEOUT_SECONDS}s"
+            )
+
+        # Hardware validation.
+        if request.hardware is not None and provider.supports("list_hardware"):
+            available = {h.get("name") for h in provider.list_hardware()}
+            if request.hardware not in available:
+                raise UnsupportedHardwareError(f"unsupported hardware '{request.hardware}'")
+
+        # Rate/concurrency safeguards (DB-backed, cross-process).
+        now = datetime.now(timezone.utc)
+        with self._sessions() as session:
+            repo = RemoteJobRepository(session)
+            active = repo.list_active()
+            if TAM_REMOTE_MAX_CONCURRENT_JOBS > 0 and len(active) >= TAM_REMOTE_MAX_CONCURRENT_JOBS:
+                raise ConcurrentJobLimitError("concurrent remote job limit exceeded")
+            recent_hour = [r for r in repo.list() if (_as_utc(r.created_at) >= now - timedelta(hours=1))]
+            if TAM_REMOTE_MAX_SUBMISSIONS_PER_HOUR > 0 and len(recent_hour) >= TAM_REMOTE_MAX_SUBMISSIONS_PER_HOUR:
+                raise SubmissionRateLimitError("hourly submission limit exceeded")
+            recent_day = [r for r in repo.list() if (_as_utc(r.created_at) >= now - timedelta(days=1))]
+            if TAM_REMOTE_MAX_SUBMISSIONS_PER_DAY > 0 and len(recent_day) >= TAM_REMOTE_MAX_SUBMISSIONS_PER_DAY:
+                raise SubmissionRateLimitError("daily submission limit exceeded")
+            session.commit()
 
         job_id = uuid.uuid4().hex[:12]
         config = {
