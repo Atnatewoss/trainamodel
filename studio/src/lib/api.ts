@@ -8,14 +8,14 @@ import type {
   ModelDetail,
   ModelSplit,
   ModelSummary,
+  RemoteHardware,
+  RemoteJob,
+  RemoteLimits,
+  RemoteProvider,
 } from "./types";
 import { formatBytes, filenameFromPath } from "./model";
 
 export function getApiBase(): string {
-  if (typeof window !== "undefined") {
-    const override = sessionStorage.getItem("tam-remote-api-url");
-    if (override) return override;
-  }
   return process.env.TAM_API_URL || "http://localhost:8000";
 }
 
@@ -284,4 +284,27 @@ export const settings = {
     }),
   removeProviderToken: (provider: string) =>
     apiFetch(`/settings/providers/${provider}/token`, { method: "DELETE" }),
+};
+
+export const remote = {
+  providers: () =>
+    apiFetch("/remote/providers") as Promise<{
+      providers: RemoteProvider[];
+      limits: RemoteLimits;
+    }>,
+
+  hardware: (provider: string) =>
+    apiFetch(`/remote/providers/${provider}/hardware`) as Promise<{ hardware: RemoteHardware[] }>,
+
+  submit: (body: Record<string, unknown>) =>
+    apiFetch("/remote/jobs", { method: "POST", body: JSON.stringify(body) }) as Promise<RemoteJob>,
+
+  jobs: () => apiFetch("/remote/jobs") as Promise<{ jobs: RemoteJob[] }>,
+
+  get: (id: string) => apiFetch(`/remote/jobs/${id}`) as Promise<RemoteJob>,
+
+  cancel: (id: string) =>
+    apiFetch(`/remote/jobs/${id}/cancel`, { method: "POST" }) as Promise<RemoteJob>,
+
+  logs: (id: string) => apiFetch(`/remote/jobs/${id}/logs`) as Promise<{ logs: string }>,
 };
