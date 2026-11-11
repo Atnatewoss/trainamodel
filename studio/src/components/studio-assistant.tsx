@@ -8,7 +8,7 @@ import { ArrowUp, ChatCircleDots, Key } from "@phosphor-icons/react";
 const KEY_NAME = "tam-openai-api-key";
 
 export function StudioAssistant({ variant = "page" }: { variant?: "page" | "panel" }) {
-  const [apiKey, setApiKey] = useState(() => typeof window === "undefined" ? "" : sessionStorage.getItem(KEY_NAME) || "");
+  const [apiKey, setApiKey] = useState(() => typeof window === "undefined" ? "" : localStorage.getItem(KEY_NAME) || "");
   const transport = useMemo(
     () => new AssistantChatTransport({ api: "/api/chat", headers: { "x-tam-openai-key": apiKey } }),
     [apiKey],
@@ -23,7 +23,7 @@ export function StudioAssistant({ variant = "page" }: { variant?: "page" | "pane
             <ChatCircleDots className="size-4 text-accent" weight="duotone" />
             <div>
               <h1 className="text-label-14">Studio assistant</h1>
-              <p className="text-copy-12 text-muted">Your key stays in this browser session. Dataset rows are not sent.</p>
+              <p className="text-copy-12 text-muted">Your key stays in this browser and survives sessions. Dataset rows are not sent.</p>
             </div>
           </div>
           <span className="rounded-md bg-accent-soft px-2 py-1 text-label-12-mono text-accent">BYOK</span>
@@ -53,7 +53,7 @@ export function StudioAssistant({ variant = "page" }: { variant?: "page" | "pane
 }
 
 function KeyForm({ onSave }: { onSave: (value: string) => void }) {
-  return <div className="m-4 flex items-start gap-3 rounded-lg border border-border bg-surface-raised p-4"><Key className="mt-0.5 size-4 shrink-0 text-accent" /><div className="min-w-0 flex-1"><label className="text-label-13" htmlFor="assistant-api-key">OpenAI API key</label><p className="mt-1 text-copy-12 text-muted">Stored only in session storage. It is sent to OpenAI only when you send a message.</p><input id="assistant-api-key" type="password" autoComplete="off" className="field mt-3 font-mono" placeholder="sk-..." onChange={(event) => { const value = event.target.value.trim(); onSave(value); if (value) sessionStorage.setItem(KEY_NAME, value); else sessionStorage.removeItem(KEY_NAME); }} /></div></div>;
+  return <div className="m-4 flex items-start gap-3 rounded-lg border border-border bg-surface-raised p-4"><Key className="mt-0.5 size-4 shrink-0 text-accent" /><div className="min-w-0 flex-1"><label className="text-label-13" htmlFor="assistant-api-key">OpenAI API key</label><p className="mt-1 text-copy-12 text-muted">Stored only in this browser. It is sent to OpenAI only when you send a message.</p><input id="assistant-api-key" type="password" autoComplete="off" className="field mt-3 font-mono" placeholder="sk-..." onChange={(event) => { const value = event.target.value.trim(); onSave(value); if (value) localStorage.setItem(KEY_NAME, value); else localStorage.removeItem(KEY_NAME); }} /></div></div>;
 }
 
 function UserMessage() { return <MessagePrimitive.Root className="mb-4 ml-auto max-w-[82%] rounded-lg bg-accent px-3 py-2 text-copy-13 text-white"><MessagePrimitive.Content /></MessagePrimitive.Root>; }

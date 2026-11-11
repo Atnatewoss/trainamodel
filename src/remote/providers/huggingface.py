@@ -184,6 +184,25 @@ class HuggingFaceProvider(RemoteExecutionProvider):
 
     # -- contract operations --------------------------------------------------
 
+    def credential_status(self) -> dict:
+        return {
+            "label": "Hugging Face token",
+            "hint": "Remote training on Hugging Face Jobs, billed to your account. Needs Jobs and repo write permissions. HF_TOKEN or 'hf auth login' also work.",
+            **hf_token_status(),
+        }
+
+    def set_credential(self, value: str | None) -> dict:
+        from src.common.secrets import delete_secret, save_secret
+
+        if value is None:
+            delete_secret(TOKEN_SECRET)
+        else:
+            value = value.strip()
+            if not value.startswith("hf_") or len(value) < 8 or len(value) > 256:
+                raise ValueError("Hugging Face tokens start with 'hf_' and are 8-256 characters")
+            save_secret(TOKEN_SECRET, value)
+        return self.credential_status()
+
     def validate_config(self, config: dict) -> dict:
         config = dict(config or {})
         for key in _CREDENTIAL_KEYS:
