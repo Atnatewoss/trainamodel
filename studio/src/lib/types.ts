@@ -83,3 +83,57 @@ export interface RunResult {
   };
   model_dir?: string;
 }
+
+export interface RemoteCredential {
+  label: string;
+  configured: boolean;
+  source: string | null;
+  hint?: string;
+}
+
+export interface RemoteProvider {
+  name: string;
+  capabilities: string[];
+  credential: RemoteCredential | null;
+}
+
+export interface RemoteLimits {
+  max_timeout_seconds: number;
+  max_concurrent_jobs: number;
+  max_submissions_per_hour: number;
+  max_submissions_per_day: number;
+}
+
+export interface RemoteHardware {
+  name: string;
+  pretty_name?: string;
+  cpu?: string;
+  ram?: string;
+  accelerator?: string | null;
+  unit_cost_usd?: number;
+  unit_label?: string;
+}
+
+export type RemoteJobStatus =
+  | "queued"
+  | "preparing"
+  | "submitted"
+  | "running"
+  | "finalizing"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "timed_out";
+
+export interface RemoteJob {
+  id: string;
+  provider: string;
+  external_id: string | null;
+  status: RemoteJobStatus;
+  model_id: string | null;
+  config: Record<string, unknown>;
+  result: { model_id?: string; model_dir?: string } | null;
+  error: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}

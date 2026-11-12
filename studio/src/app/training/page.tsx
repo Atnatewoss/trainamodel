@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle,
+  CloudArrowUp,
   Cpu,
   Database,
   Gear,
@@ -18,18 +19,38 @@ import {
   Sparkle,
   Spinner,
   Table,
+  WarningCircle,
   XCircle,
 } from "@phosphor-icons/react";
 import { useToast } from "@/components/toast/provider";
 import { CopyButton, PageHeader, PlotImage } from "@/components/ui";
 import { SearchSelect } from "@/components/search-select";
 import { HuggingFaceModelImport } from "@/components/huggingface-model-import";
-import type { DatasetInfo, ModelSummary } from "@/lib/types";
+import type {
+  DatasetInfo,
+  ModelSummary,
+  RemoteHardware,
+  RemoteJob,
+  RemoteJobStatus,
+  RemoteLimits,
+  RemoteProvider,
+} from "@/lib/types";
 
 type Device = "auto" | "cpu" | "cuda" | "mps";
 type InitMode = "scratch" | "finetune";
+type ComputeTarget = "local" | "remote";
 type StepId = "data" | "approach" | "configure" | "review";
 type RunStatus = "running" | "done" | "failed";
+
+const REMOTE_TERMINAL: RemoteJobStatus[] = ["completed", "failed", "cancelled", "timed_out"];
+
+const PROVIDER_LABELS: Record<string, string> = { huggingface: "Hugging Face" };
+
+const CREDENTIAL_SOURCES: Record<string, string> = {
+  env: "environment variable",
+  settings: "Studio Settings",
+  "huggingface-cli": "hf auth login",
+};
 
 interface Run {
   id: string;
@@ -39,6 +60,10 @@ interface Run {
   optimizer: string;
   initMode: InitMode;
   baseModelId?: string | null;
+  target?: ComputeTarget;
+  provider?: string;
+  hardware?: string;
+  remoteStatus?: string;
   status: RunStatus;
   summary?: {
     split: Record<string, number>;
@@ -175,8 +200,14 @@ export default function TrainingPage() {
   const [maxStep, setMaxStep] = useState(0);
 
   const [device, setDevice] = useState<Device>("auto");
-  const [trainingTarget, setTrainingTarget] = useState<"local" | "remote">("local");
-  const [remoteUrl, setRemoteUrl] = useState("");
+  const [compute, setCompute] = useState<ComputeTarget>("local");
+  const [providers, setProviders] = useState<RemoteProvider[]>([]);
+  const [remoteLimits, setRemoteLimits] = useState<RemoteLimits | null>(null);
+  const [providerName, setProviderName] = useState("");
+  const [hardwareOptions, setHardwareOptions] = useState<RemoteHardware[]>([]);
+  const [hardware, setHardware] = useState("");
+  const [hardwareError, setHardwareError] = useState<string | null>(null);
+  const [timeoutMinutes, setTimeoutMinutes] = useState(60);
   const [task, setTask] = useState("auto");
   const [epochs, setEpochs] = useState(10);
   const [batchSize, setBatchSize] = useState(32);
@@ -227,6 +258,46 @@ export default function TrainingPage() {
   useEffect(() => {
     loadBaseModels().catch(() => {});
   }, [loadBaseModels]);
+
+  useEffect(() => {
+    let cancelled = false;
+    import("@/lib/api")
+      .then(({ remote }) => remote.providers())
+      .then((data) => {
+        if (cancelled) return;
+        setProviders(data.providers);
+        setRemoteLimits(data.limits);
+        setProviderName((current) => current || data.providers[0]?.name || "");
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!providerName) return;
+    let cancelled = false;
+    import("@/lib/api")
+      .then(({ remote }) => remote.hardware(providerName))
+      .then((data) => {
+        if (cancelled) return;
+        setHardwareOptions(data.hardware);
+        setHardwareError(null);
+        setHardware((current) =>
+          data.hardware.some((option) => option.name === current) ? current : ""
+        );
+      })
+      .catch((cause) => {
+        if (cancelled) return;
+        setHardwareOptions([]);
+        setHardware("");
+        setHardwareError(cause instanceof Error ? cause.message : "Could not load hardware");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [providerName]);
 
   useEffect(() => {
     const element = logRef.current;
@@ -309,7 +380,19 @@ export default function TrainingPage() {
 
   const missingBase = initMode === "finetune" && !baseModelId;
   const hyperValid = epochs >= 1 && batchSize >= 1 && lr > 0;
-  const canStart = Boolean(selected) && !training && !missingBase && hyperValid;
+
+  const activeProvider = providers.find((provider) => provider.name === providerName) ?? null;
+  const credentialReady =
+    activeProvider !== null &&
+    (activeProvider.credential === null || activeProvider.credential.configured);
+  const maxTimeoutMinutes = remoteLimits
+    ? Math.max(1, Math.floor(remoteLimits.max_timeout_seconds / 60))
+    : 360;
+  const timeoutValid = timeoutMinutes >= 1 && timeoutMinutes <= maxTimeoutMinutes;
+  const computeValid =
+    compute === "local" || (Boolean(activeProvider) && credentialReady && timeoutValid);
+  const canStart =
+    Boolean(selected) && !training && !missingBase && hyperValid && computeValid;
 
   const currentIndex = steps.findIndex((item) => item.id === step);
 
@@ -319,7 +402,7 @@ export default function TrainingPage() {
       : step === "approach"
         ? !missingBase
         : step === "configure"
-          ? hyperValid
+          ? hyperValid && computeValid
           : canStart;
 
   function goTo(id: StepId) {
@@ -350,8 +433,20 @@ export default function TrainingPage() {
     return {};
   }
 
+  async function waitForRemoteJob(jobId: string, runId: string): Promise<RemoteJob> {
+    const { remote } = await import("@/lib/api");
+    for (;;) {
+      const job = await remote.get(jobId);
+      setRuns((previous) =>
+        previous.map((item) => (item.id === runId ? { ...item, remoteStatus: job.status } : item))
+      );
+      if (REMOTE_TERMINAL.includes(job.status)) return job;
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  }
+
   async function startTraining() {
-    if (!selected || training || missingBase) return;
+    if (!selected || training || missingBase || !computeValid) return;
     setTraining(true);
     setError(null);
     setLogs("");
@@ -361,16 +456,69 @@ export default function TrainingPage() {
       id: runId,
       name: selected.name,
       task,
-      device,
+      device: compute === "remote" ? providerName : device,
       optimizer,
       initMode,
       baseModelId: initMode === "finetune" ? baseModelId : null,
+      target: compute,
+      provider: compute === "remote" ? providerName : undefined,
+      hardware: compute === "remote" ? hardware || undefined : undefined,
       status: "running",
     };
     setRuns((previous) => [run, ...previous]);
 
     try {
-      const { models, training: trainingApi } = await import("@/lib/api");
+      const { models, training: trainingApi, remote } = await import("@/lib/api");
+
+      if (compute === "remote") {
+        const job = await remote.submit({
+          dataset_id: selected.id,
+          provider: providerName,
+          hardware: hardware || null,
+          timeout_seconds: Math.round(timeoutMinutes * 60),
+          name: selected.name,
+          task,
+          epochs,
+          batch_size: batchSize,
+          lr,
+          optimizer,
+          optimizer_kwargs: optimizerKwargs(),
+          val_split: valSplit,
+          test_split: testSplit,
+          init_mode: initMode,
+          base_model_id: initMode === "finetune" ? baseModelId : null,
+          freeze_backbone: initMode === "finetune" ? freezeBackbone : false,
+        });
+        const final = await waitForRemoteJob(job.id, runId);
+        if (final.status !== "completed") {
+          throw new Error(final.error || `Remote job ${final.status.replace("_", " ")}`);
+        }
+        const jobLogs = await remote.logs(job.id).catch(() => ({ logs: "" }));
+        setLogs(jobLogs.logs || "Remote job finished without log output.");
+        const modelId = final.result?.model_id || final.model_id || "";
+        const detail = modelId ? await models.get(modelId).catch(() => null) : null;
+        setRuns((previous) =>
+          previous.map((item) =>
+            item.id === runId
+              ? {
+                  ...item,
+                  status: "done",
+                  summary: {
+                    split: {},
+                    test: detail?.test ?? {},
+                    model_path: final.result?.model_dir || modelId,
+                  },
+                  logs: jobLogs.logs,
+                  plotUrl: modelId ? models.getPlotUrl(modelId) : undefined,
+                }
+              : item
+          )
+        );
+        toast(`Remote training complete: ${selected.name}`, "success");
+        loadBaseModels().catch(() => {});
+        return;
+      }
+
       const data = (await trainingApi.start({
         dataset_id: selected.id,
         name: selected.name,
@@ -431,42 +579,8 @@ export default function TrainingPage() {
       <PageHeader
         kicker="Workspace"
         title="Training"
-        description="Train from scratch or fine-tune a checkpoint on a local dataset."
+        description="Train from scratch or fine-tune a checkpoint on this machine or a remote provider."
       />
-
-      <section className="panel">
-        <div className="panel-body flex flex-wrap items-center gap-3">
-          <span className="text-label-12 text-muted">Training target</span>
-          <div className="flex gap-1.5">
-            {(["local", "remote"] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => {
-                  setTrainingTarget(t);
-                  if (t === "local") sessionStorage.removeItem("tam-remote-api-url");
-                  else if (remoteUrl.trim()) sessionStorage.setItem("tam-remote-api-url", remoteUrl.trim());
-                }}
-                className={`btn btn-secondary btn-sm ${trainingTarget === t ? "btn-selected" : ""}`}
-              >
-                {t === "local" ? "Local" : "Remote"}
-              </button>
-            ))}
-          </div>
-          {trainingTarget === "remote" ? (
-            <input
-              type="url"
-              value={remoteUrl}
-              onChange={(e) => {
-                setRemoteUrl(e.target.value);
-                if (e.target.value.trim()) sessionStorage.setItem("tam-remote-api-url", e.target.value.trim());
-              }}
-              placeholder="https://tam-server.example.com"
-              className="field flex-1 min-w-[220px]"
-            />
-          ) : null}
-        </div>
-      </section>
 
       <ol className="grid grid-cols-4 gap-1.5" aria-label="Training steps">
         {steps.map((item, index) => {
@@ -791,68 +905,155 @@ export default function TrainingPage() {
               </div>
 
               <div>
-                <p className="mb-1.5 text-label-12 text-muted">Training target</p>
+                <p className="mb-1.5 text-label-12 text-muted">Compute</p>
                 <div className="flex flex-wrap gap-2">
-                  {(["local", "remote"] as const).map((t) => (
+                  <button
+                    type="button"
+                    onClick={() => setCompute("local")}
+                    aria-pressed={compute === "local"}
+                    className={`btn btn-secondary ${compute === "local" ? "btn-selected" : ""}`}
+                  >
+                    <Cpu className="size-4" />
+                    This machine
+                  </button>
+                  {providers.map((provider) => (
                     <button
-                      key={t}
+                      key={provider.name}
                       type="button"
                       onClick={() => {
-                        setTrainingTarget(t);
-                        if (t === "local") sessionStorage.removeItem("tam-remote-api-url");
-                        else if (remoteUrl.trim()) sessionStorage.setItem("tam-remote-api-url", remoteUrl.trim());
+                        setCompute("remote");
+                        setProviderName(provider.name);
                       }}
-                      className={`btn btn-secondary ${trainingTarget === t ? "btn-selected" : ""}`}
+                      aria-pressed={compute === "remote" && providerName === provider.name}
+                      className={`btn btn-secondary ${
+                        compute === "remote" && providerName === provider.name ? "btn-selected" : ""
+                      }`}
                     >
-                      {t === "local" ? "Local" : "Remote"}
+                      <CloudArrowUp className="size-4" />
+                      {PROVIDER_LABELS[provider.name] ?? provider.name}
                     </button>
                   ))}
                 </div>
-                {trainingTarget === "remote" ? (
-                  <>
-                    <input
-                      type="url"
-                      value={remoteUrl}
-                      onChange={(e) => {
-                        setRemoteUrl(e.target.value);
-                        if (e.target.value.trim()) sessionStorage.setItem("tam-remote-api-url", e.target.value.trim());
-                      }}
-                      placeholder="https://tam-server.example.com"
-                      className="field mt-2"
-                    />
-                    <p className="mt-1 text-copy-12 text-muted">
-                      URL of a reachable tam API server (run `tam server` on a machine with a GPU).
-                      All training, dataset, and model calls will go there. For serverless GPU
-                      providers (Modal, RunPod, Hugging Face), deploy the tam server image there and
-                      paste its URL here.
-                    </p>
-                  </>
+
+                {providers.length === 0 ? (
+                  <p className="mt-2 text-copy-12 text-muted">
+                    No remote providers are registered on this server. Install the{" "}
+                    <code className="rounded bg-surface-raised px-1.5 py-0.5 text-foreground">
+                      integrations
+                    </code>{" "}
+                    extra and restart{" "}
+                    <code className="rounded bg-surface-raised px-1.5 py-0.5 text-foreground">
+                      tam server
+                    </code>{" "}
+                    to train on Hugging Face Jobs.
+                  </p>
+                ) : null}
+
+                {compute === "local" ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {[
+                      { id: "auto" as const, label: "Auto", icon: Lightning },
+                      { id: "cpu" as const, label: "CPU", icon: Cpu },
+                      { id: "cuda" as const, label: "CUDA", icon: Cpu },
+                      { id: "mps" as const, label: "MPS", icon: Cpu },
+                    ].map((option) => {
+                      const Icon = option.icon;
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() => setDevice(option.id)}
+                          aria-pressed={device === option.id}
+                          className={`btn btn-secondary ${device === option.id ? "btn-selected" : ""}`}
+                        >
+                          <Icon className="size-4" />
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 ) : (
-                  <>
-                    <p className="mb-1.5 mt-3 text-label-12 text-muted">Device</p>
-                    <div className="flex flex-wrap gap-2">
-                      {[
-                        { id: "auto" as const, label: "Auto", icon: Lightning },
-                        { id: "cpu" as const, label: "CPU", icon: Cpu },
-                        { id: "cuda" as const, label: "CUDA", icon: Cpu },
-                        { id: "mps" as const, label: "MPS", icon: Cpu },
-                      ].map((option) => {
-                        const Icon = option.icon;
-                        return (
-                          <button
-                            key={option.id}
-                            type="button"
-                            onClick={() => setDevice(option.id)}
-                            aria-pressed={device === option.id}
-                            className={`btn btn-secondary ${device === option.id ? "btn-selected" : ""}`}
-                          >
-                            <Icon className="size-4" />
-                            {option.label}
-                          </button>
-                        );
-                      })}
+                  <div className="mt-3 space-y-3 rounded-md bg-surface-raised p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        className={`flex items-center gap-1.5 text-label-13 ${
+                          credentialReady ? "text-success" : "text-warning"
+                        }`}
+                      >
+                        {credentialReady ? (
+                          <CheckCircle weight="fill" className="size-4" />
+                        ) : (
+                          <WarningCircle weight="fill" className="size-4" />
+                        )}
+                        {activeProvider?.credential
+                          ? credentialReady
+                            ? `${activeProvider.credential.label} configured via ${
+                                CREDENTIAL_SOURCES[activeProvider.credential.source ?? ""] ??
+                                activeProvider.credential.source
+                              }`
+                            : `${activeProvider.credential.label} not configured`
+                          : "This provider needs no credential"}
+                      </span>
+                      {activeProvider?.credential && !credentialReady ? (
+                        <Link href="/settings" className="text-label-13 text-accent hover:underline">
+                          Open Settings
+                        </Link>
+                      ) : null}
                     </div>
-                  </>
+
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <label className="text-label-12 text-muted" htmlFor="training-hardware">
+                          Hardware
+                        </label>
+                        <select
+                          id="training-hardware"
+                          value={hardware}
+                          onChange={(event) => setHardware(event.target.value)}
+                          disabled={hardwareOptions.length === 0}
+                          className="field"
+                        >
+                          <option value="">Provider default</option>
+                          {hardwareOptions.map((option) => (
+                            <option key={option.name} value={option.name}>
+                              {option.pretty_name || option.name}
+                              {option.unit_cost_usd ? ` · $${option.unit_cost_usd}/h` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-label-12 text-muted" htmlFor="training-timeout">
+                          Timeout (minutes)
+                        </label>
+                        <input
+                          id="training-timeout"
+                          type="number"
+                          min={1}
+                          max={maxTimeoutMinutes}
+                          value={timeoutMinutes}
+                          onChange={(event) => setTimeoutMinutes(Number(event.target.value))}
+                          aria-invalid={!timeoutValid}
+                          aria-describedby={!timeoutValid ? "training-timeout-error" : undefined}
+                          className="field font-mono"
+                        />
+                      </div>
+                    </div>
+
+                    {hardwareError ? (
+                      <p className="text-copy-12 text-warning">{hardwareError}</p>
+                    ) : null}
+                    {!timeoutValid ? (
+                      <p id="training-timeout-error" className="text-copy-12 text-warning">
+                        Timeout must be between 1 and {maxTimeoutMinutes} minutes.
+                      </p>
+                    ) : null}
+                    <p className="text-copy-12 text-muted">
+                      The dataset and TAM wheel upload to a private repository on the provider, and
+                      job compute is billed to your account. The job stops and is cancelled after the
+                      timeout.
+                    </p>
+                  </div>
                 )}
               </div>
             </div>
@@ -977,10 +1178,28 @@ export default function TrainingPage() {
                 value={`${percent(split.trainShare)} / ${percent(valSplit)} / ${percent(testSplit)}`}
               />
               <ReviewRow label="Task" value={taskTypes.find((item) => item.id === task)?.label ?? task} />
-              <ReviewRow
-                label="Device"
-                value={device === "auto" ? "Auto" : device.toUpperCase()}
-              />
+              {compute === "remote" ? (
+                <>
+                  <ReviewRow
+                    label="Runs on"
+                    value={PROVIDER_LABELS[providerName] ?? providerName}
+                  />
+                  <ReviewRow
+                    label="Hardware"
+                    value={
+                      hardwareOptions.find((option) => option.name === hardware)?.pretty_name ||
+                      hardware ||
+                      "Provider default"
+                    }
+                  />
+                  <ReviewRow label="Timeout" value={`${timeoutMinutes} min`} />
+                </>
+              ) : (
+                <ReviewRow
+                  label="Device"
+                  value={device === "auto" ? "Auto" : device.toUpperCase()}
+                />
+              )}
               <ReviewRow label="Epochs" value={epochs} />
               <ReviewRow label="Batch size" value={batchSize} />
               <ReviewRow label="Learning rate" value={<span className="font-mono">{lr}</span>} />
@@ -1009,13 +1228,19 @@ export default function TrainingPage() {
                   <Play weight="fill" className="size-4" />
                 )}
                 {training
-                  ? "Training…"
-                  : initMode === "finetune"
-                    ? "Start fine-tuning"
-                    : "Start training"}
+                  ? compute === "remote"
+                    ? "Job running…"
+                    : "Training…"
+                  : compute === "remote"
+                    ? "Start remote job"
+                    : initMode === "finetune"
+                      ? "Start fine-tuning"
+                      : "Start training"}
               </button>
               <span className="text-copy-12 text-muted">
-                Runs locally on this machine. Nothing is uploaded.
+                {compute === "remote"
+                  ? `Runs on ${PROVIDER_LABELS[providerName] ?? providerName} and bills your account.`
+                  : "Runs locally on this machine. Nothing is uploaded."}
               </span>
             </div>
 
@@ -1087,8 +1312,14 @@ export default function TrainingPage() {
                         </span>
                       </div>
                       <p className="text-copy-12 text-muted">
-                        {run.task} · {run.device} ·{" "}
-                        {run.initMode === "finetune" ? "fine-tune" : "scratch"}
+                        {run.task} ·{" "}
+                        {run.target === "remote"
+                          ? `${PROVIDER_LABELS[run.provider ?? ""] ?? run.provider} · ${
+                              run.remoteStatus ?? "queued"
+                            }`
+                          : run.device}{" "}
+                        · {run.initMode === "finetune" ? "fine-tune" : "scratch"}
+                        {run.hardware ? ` · ${run.hardware}` : ""}
                         {run.duration ? ` · ${run.duration.toFixed(1)}s` : ""}
                       </p>
                       {run.initMode === "finetune" && run.baseModelId ? (
